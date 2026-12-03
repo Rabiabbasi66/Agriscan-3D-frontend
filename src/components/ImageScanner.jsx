@@ -186,6 +186,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
   const [scanData, setScanData] = useState(null);
   // { savedToDb, predictionId } from the response envelope.
   const [scanSaved, setScanSaved] = useState(null);
+  const [serverWaking, setServerWaking] = useState(false);
 
   useEffect(() => {
     if (!canvasRef.current || !imgRef.current || !imageSrc) return;
@@ -200,6 +201,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
     setScanNote(null);
     setScanData(null);
     setScanSaved(null);
+    setServerWaking(false);
 
     try {
       // fetch() can reject (offline sample photo, revoked URL, blocked
@@ -212,7 +214,11 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
       const file = new File([blob], 'image.jpg', { type: blob.type || 'image/jpeg' });
 
       const uploadFile = await downscaleForUpload(file)
-      const result = await predictDisease(uploadFile);
+      const result = await predictDisease(uploadFile, {
+        // Serverless cold start: first request can fail while the container
+        // boots — api.js retries once and we surface that to the user.
+        onRetry: () => setServerWaking(true),
+      });
       const data = result && result.data ? result.data : null;
 
       if (!result || !data) {
@@ -368,8 +374,8 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
           Scan Drone or Mobile Images
         </h2>
         <p className="mt-2 max-w-xl" style={{ color: 'var(--icon-muted)', fontSize: '14px' }}>
-          Upload a photo from your drone or phone. YOLOv8 scans it in real time and draws
-          bounding boxes around every detected disease or healthy region.
+          Upload a photo from your drone or phone. YOLOv8 classifies the leaf and returns
+          the most likely crop disease with a confidence score.
         </p>
       </div>
 
@@ -541,6 +547,26 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
                     A class is reported only at or above {Number(scanData.confidence_threshold).toFixed(0)}%
                   </div>
                 )}
+                {scanData.confidence_level && (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      className="px-1.5 py-0.5 rounded"
+                      style={{
+                        fontFamily: 'monospace', fontSize: '9px', letterSpacing: '0.08em', textTransform: 'uppercase',
+                        color: scanData.confidence_level === 'high' ? 'var(--neon-green)'
+                          : scanData.confidence_level === 'medium' ? 'var(--neon-amber)' : 'var(--neon-orange)',
+                        border: `1px solid ${scanData.confidence_level === 'high' ? 'rgba(57,255,20,0.35)' : scanData.confidence_level === 'medium' ? 'rgba(255,200,60,0.35)' : 'rgba(255,144,32,0.4)'}`,
+                      }}
+                    >
+                      {scanData.confidence_level} confidence
+                    </span>
+                  </div>
+                )}
+                {scanData.user_tip && (
+                  <div className="mt-1.5" style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-amber)', lineHeight: 1.4 }}>
+                    {scanData.user_tip}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -649,6 +675,14 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
                 className="w-full h-auto block"
                 style={{ display: 'block', maxHeight: '560px', objectFit: 'contain' }}
               />
+            )}
+
+            {scanState === 'scanning' && serverWaking && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded" style={{ background: 'rgba(6,13,6,0.9)', border: '1px solid rgba(255,200,60,0.4)' }}>
+                <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-amber)', letterSpacing: '0.08em' }}>
+                  SERVER WAKING UP — RETRYING…
+                </span>
+              </div>
             )}
 
             {scanState === 'scanning' && (
@@ -793,6 +827,14 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
           </div>
         </div>
       )}
+
+      <p className="mt-6" style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)', lineHeight: 1.6, maxWidth: '640px' }}>
+        Limitations: the model was trained on lab-style leaf images (PlantVillage), so field
+        and drone photos with cluttered backgrounds, multiple leaves, or unusual lighting may
+        return lower confidence. For best results, photograph a single leaf close-up in
+        daylight. This tool supports agronomic awareness — it is not a substitute for
+        laboratory diagnosis.
+      </p>
     </section>
   );
 }

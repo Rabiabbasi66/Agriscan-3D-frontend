@@ -1,0 +1,27 @@
+name: frontend-build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # Production builds require an API URL; a placeholder keeps CI
+          # hermetic — the build itself does not call the backend.
+          VITE_API_BASE_URL: https://ci-placeholder.invalid
