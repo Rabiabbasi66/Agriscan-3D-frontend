@@ -74,6 +74,7 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
             <input
               type="range" min={5} max={30} step={1} value={config.altitude}
               onChange={e => setConfig(c => ({ ...c, altitude: Number(e.target.value) }))}
+              aria-label="Drone altitude in meters"
               className="w-full" style={{ accentColor: 'var(--primary)' }}
             />
             <div className="flex justify-between mt-0.5">
@@ -90,6 +91,7 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
             <input
               type="range" min={1} max={12} step={0.5} value={config.speed}
               onChange={e => setConfig(c => ({ ...c, speed: Number(e.target.value) }))}
+              aria-label="Drone speed in meters per second"
               className="w-full" style={{ accentColor: 'var(--primary)' }}
             />
           </div>
@@ -102,6 +104,7 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
             <input
               type="range" min={2} max={30} step={1} value={config.frequency}
               onChange={e => setConfig(c => ({ ...c, frequency: Number(e.target.value) }))}
+              aria-label="Image capture frequency"
               className="w-full" style={{ accentColor: 'var(--primary)' }}
             />
           </div>

@@ -28,6 +28,11 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   const [autoRotate, setAutoRotate] = useState(false)
   const [heading, setHeading] = useState(0)
   const prevPosRef = useRef(null)
+  // Latest controller-bound props, kept in a ref so the deferred scene init
+  // can apply them even if the prop-sync effects already ran (no-op) before
+  // the controller existed.
+  const pendingPropsRef = useRef({ scanning: true, droneSpeed: 0.004, scrollProgress: 0, flightPattern: 'lissajous', detections: null })
+  pendingPropsRef.current = { scanning, droneSpeed, scrollProgress, flightPattern, detections }
 
   // Computed once per detections change: the HUD reads it in several places and
   // re-renders on every mission tick.
@@ -91,24 +96,51 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   }, [])
 
   // Create the scene controller once; dispose fully on unmount.
+  // Deferred to idle time so React's first paint (hero text = LCP) is not
+  // blocked by WebGL context creation, shader compilation and scene setup.
   useEffect(() => {
     if (!mountRef.current) return
     let controller
-    try {
-      controller = new FarmSceneController(mountRef.current)
-    } catch (err) {
-      console.error('WebGL scene failed to initialise:', err)
-      setWebglError(true)
-      return
-    }
-    controllerRef.current = controller
+    let cancelled = false
+    const init = () => {
+      if (cancelled || !mountRef.current) return
+      try {
+        controller = new FarmSceneController(mountRef.current)
+      } catch (err) {
+        console.error('WebGL scene failed to initialise:', err)
+        setWebglError(true)
+        return
+      }
+      controllerRef.current = controller
 
-    controller.container.addEventListener('click', handleCanvasClick)
+      // Apply props that may have changed while the controller was deferred.
+      const p = pendingPropsRef.current
+      controller.setScanning(p.scanning)
+      controller.setDroneSpeed(p.droneSpeed)
+      controller.setScrollProgress(p.scrollProgress)
+      controller.setFlightPattern?.(p.flightPattern)
+      if (missionSpeed != null) controller.setDroneSpeed(missionSpeed * 0.001)
+      if (missionRunning != null) controller.setScanning(missionRunning)
+      if (p.detections?.length) {
+        controller.setAiMarkers(p.detections, controller.getDroneLivePosition())
+      }
+
+      controller.container.addEventListener('click', handleCanvasClick)
+    }
+    // requestIdleCallback where available; short timeout keeps the scene
+    // appearing promptly even on busy main threads.
+    const ric = window.requestIdleCallback || ((cb) => setTimeout(cb, 120))
+    const cancelIdle = window.cancelIdleCallback || clearTimeout
+    const idleId = ric(init, { timeout: 1500 })
 
     return () => {
-      controller.container.removeEventListener('click', handleCanvasClick)
-      controller.dispose()
-      controllerRef.current = null
+      cancelled = true
+      cancelIdle(idleId)
+      if (controller) {
+        controller.container.removeEventListener('click', handleCanvasClick)
+        controller.dispose()
+        controllerRef.current = null
+      }
     }
   }, [handleCanvasClick])
 
@@ -416,6 +448,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
             step={0.001}
             value={droneSpeed}
             onChange={e => setDroneSpeed(Number(e.target.value))}
+            aria-label="Drone speed"
             className="w-14 md:w-20 accent-green-400"
             style={{ accentColor: 'var(--primary)' }}
           />
