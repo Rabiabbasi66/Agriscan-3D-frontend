@@ -50,20 +50,40 @@ export const clearAuthToken = () => setAuthToken(null)
 
 const authHeaders = () => (authToken ? { Authorization: `Bearer ${authToken}` } : {})
 
-export const predictDisease = async (imageFile) => {
+// Per-attempt timeout: Modal cold starts can take 10–20 s, so allow ample
+// headroom while still failing visibly instead of hanging forever.
+const PREDICT_TIMEOUT_MS = 90_000
+const PREDICT_RETRY_DELAY_MS = 2_500
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export const predictDisease = async (imageFile, { onRetry } = {}) => {
   const formData = new FormData()
   formData.append('file', imageFile)
 
+  // One automatic retry: a serverless cold start often kills the first
+  // request outright (connection reset / timeout), and the container is
+  // warm by the second attempt.
+  const attempt = () => fetch(`${API_BASE_URL}/api/v1/predict`, {
+    method: 'POST',
+    headers: { ...authHeaders() },
+    body: formData,
+    signal: AbortSignal.timeout(PREDICT_TIMEOUT_MS),
+  })
+
   let response
   try {
-    response = await fetch(`${API_BASE_URL}/api/v1/predict`, {
-      method: 'POST',
-      headers: { ...authHeaders() },
-      body: formData,
-    })
-  } catch (error) {
-    console.error('Prediction Error:', error)
-    throw new Error('Could not reach the AI server. Check that the backend is running and try again.')
+    response = await attempt()
+  } catch (firstError) {
+    console.warn('Prediction attempt failed, retrying once:', firstError)
+    if (typeof onRetry === 'function') onRetry()
+    await sleep(PREDICT_RETRY_DELAY_MS)
+    try {
+      response = await attempt()
+    } catch (error) {
+      console.error('Prediction Error:', error)
+      throw new Error('Could not reach the AI server. The backend may be waking up — please try again in a few seconds.')
+    }
   }
 
   if (!response.ok) {

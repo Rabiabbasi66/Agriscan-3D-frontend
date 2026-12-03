@@ -29,14 +29,20 @@ export default class FarmSceneController {
     const W = container.clientWidth || 800
     const H = container.clientHeight || 600
     const isMobile = W < 768
+    this._isMobile = isMobile
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+    // Low-power mode: weak GPUs / small devices get pixelRatio 1, no MSAA
+    // and no shadow map — the scene stays smooth instead of thrashing.
+    // Auto-detected from cores + RAM hints; setQuality() can override.
+    this.lowQuality = this._detectLowPower()
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.lowQuality, alpha: false, powerPreference: this.lowQuality ? 'default' : 'high-performance' })
     this.renderer.setSize(W, H)
-    // Mobile optimization: clamp pixel ratio to 1.5 on mobile to prevent GPU fill-rate throttling
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2))
+    // Pixel-ratio clamp: 1 on low-power, 1.5 mobile, 2 desktop.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowQuality ? 1 : isMobile ? 1.5 : 2))
     // Soft PCF shadows + filmic tone mapping so metallic & composite drone materials
     // retain dynamic range and specular highlights without clipping.
-    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.enabled = !this.lowQuality
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.2
@@ -292,6 +298,25 @@ export default class FarmSceneController {
   /** Update the drone patrol speed (world advance per frame tick). */
   setDroneSpeed(value) {
     this.droneSpeed = value
+  }
+
+  /**
+   * Manual quality override: 'auto' re-enables detection, true forces
+   * low-power (pixelRatio 1, no shadows), false forces full quality.
+   * Antialiasing is fixed at renderer creation and cannot change live.
+   */
+  setQuality(low) {
+    this.lowQuality = low === 'auto' ? this._detectLowPower() : Boolean(low)
+    const dpr = window.devicePixelRatio || 1
+    this.renderer.setPixelRatio(Math.min(dpr, this.lowQuality ? 1 : (this._isMobile ? 1.5 : 2)))
+    this.renderer.shadowMap.enabled = !this.lowQuality
+    this.renderer.shadowMap.needsUpdate = true
+  }
+
+  _detectLowPower() {
+    const cores = navigator.hardwareConcurrency || 8
+    const memGB = navigator.deviceMemory || 8
+    return this._isMobile || cores <= 4 || memGB <= 4
   }
 
   /** Switch survey flight pattern: 'lissajous' | 'grid' | 'spiral' | 'crosshatch'. */

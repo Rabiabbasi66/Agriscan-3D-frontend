@@ -1,6 +1,6 @@
 # AgriScan 3D
 
-**AgriScan 3D: WebGPU-Based Drone Crop Mapping with AI-Powered Disease Detection**
+**AgriScan 3D: WebGL-Based Drone Crop Mapping with AI-Powered Disease Detection**
 
 A full-stack Final Year Project that combines an interactive 3D farm visualization, a virtual drone survey workflow, and YOLOv8-powered crop disease detection into a single web application — so that a farmer or agronomist can upload a crop image, get an AI disease verdict in seconds, and see the result mapped onto the 3D field alongside the drone that "captured" it.
 
@@ -46,10 +46,10 @@ The **frontend** (this repository) owns the entire user experience: the 3D/WebGL
 
 ### 3D Farm & Virtual Drone
 - Interactive 3D farm environment rendered with **Three.js** — ground plane, crop field, lighting, and an orbiting cinematic camera.
-- **Virtual drone** with animated rotors and a downward spotlight, flying a continuous **Lissajous patrol path** over the field.
+- **Virtual drone** with animated rotors and a downward spotlight, flying one of four survey patterns — **Lissajous patrol, grid (boustrophedon), spiral, or crosshatch** — selectable live from the UI.
 - **Pause / resume** and **speed control** for the drone patrol, driven from the UI without rebuilding the scene.
 - **HUD overlay** showing live mission telemetry derived from real scene state: scanning status, live altitude, and loop progress.
-- **WebGPU capability badge** — the app detects WebGPU availability and reports it honestly (`WEBGPU ON` / `WEBGL MODE`); rendering currently uses WebGL (see [Current Limitations](#-current-limitations)).
+- **WEBGL renderer badge** — the 3D scene renders through Three.js `WebGLRenderer` and the HUD badge reflects that honestly.
 - Fully responsive canvas with debounced resize handling and complete GPU resource disposal on unmount.
 
 ### AI Disease Detection
@@ -163,12 +163,12 @@ All 3D code lives in `src/three/` as framework-agnostic modules; React only moun
 | `FarmSceneController.js` | Owns the renderer, camera, scene graph, and the single animation loop. Exposes `setScanning()`, `setDroneSpeed()`, `setAiMarkers()`, `highlightAiMarker()`, marker picking, mission state, and full `dispose()`. |
 | `scene.js` | Builds the scene, lighting, ground plane, instanced crop field, and the demo disease zones. |
 | `drone.js` | Builds the virtual drone model (body, arms, rotors) with rotor spin states for active/idle. |
-| `dronePath.js` | Lissajous patrol path; includes an allocation-free per-frame variant used by the render loop. |
+| `dronePath.js` | Parametric flight paths for all four survey patterns (lissajous/grid/spiral/crosshatch); includes an allocation-free per-frame variant used by the render loop. |
 | `droneCamera.js` | Virtual **nadir pinhole camera** model — un-projects a normalized image point onto the ground plane at the drone's capture position. Documented as a virtual camera model, **not GPS**. |
 | `aiMarkers.js` | Maps detections to 3D positions (camera projection, with deterministic survey-grid fallback), builds/disposes marker meshes, appear/pulse animations, and selection highlighting. |
 | `config.js` | Single source of truth for field size, demo disease zones, severity colours, and drone constants — shared by the scene and the HUD. |
 
-`FarmViewer3D.jsx` connects it all: it creates the controller once, feeds it AI detections and selection state as props, renders the HUD (WebGPU badge, scanning status, altitude, disease count), and disposes everything on unmount. React re-renders never rebuild the Three.js scene.
+`FarmViewer3D.jsx` connects it all: it creates the controller once, feeds it AI detections and selection state as props, renders the HUD (WEBGL badge, scanning status, altitude, disease count), and disposes everything on unmount. React re-renders never rebuild the Three.js scene.
 
 ---
 
@@ -323,7 +323,7 @@ Login returns a JWT access token (`TokenResponse`); the frontend attaches it as 
 
 - **Node.js** 18+ and npm
 - **Git**
-- A modern browser (the 3D scene uses WebGL; the WebGPU badge reflects capability detection)
+- A modern browser (the 3D scene uses WebGL via Three.js `WebGLRenderer`)
 
 ### Clone
 
@@ -480,7 +480,7 @@ The frontend is deployed by connecting this repository to Vercel (`npm run build
 | --- | --- | --- |
 | **Fazal-E-Rabbi Abbasi** | Lead Backend & AI Engineer | FastAPI REST APIs · JWT authentication · MongoDB database design · YOLOv8 training & deployment · AI inference pipeline · backend deployment |
 | **Talal Yousaf** | Frontend Developer & AI Consumer | React UI · FastAPI/API integration · authentication · image upload · dashboards · responsive design |
-| **Seemab Jadoon** | 3D Visualization Engineer | Three.js/WebGPU 3D farm · terrain & lighting · camera controls · animations · rendering performance |
+| **Seemab Jadoon** | 3D Visualization Engineer | Three.js/WebGL 3D farm · terrain & lighting · camera controls · animations · rendering performance |
 
 ---
 
@@ -494,7 +494,7 @@ AgriScan 3D is developed as a **Final Year Project (FYP)** for the **Software En
 
 Stated openly, as project scope rather than failures:
 
-- **Rendering is WebGL.** The app detects WebGPU capability and surfaces it as an informational HUD badge, but the Three.js scene currently renders through `WebGLRenderer`. WebGPU rendering is future work; the project title reflects the system's WebGPU-focused research direction.
+- **Rendering is WebGL.** The Three.js scene renders through `WebGLRenderer` — stable and universally supported. Three.js' experimental WebGPU backend is tracked as future work once it matures.
 - **The AI model is a classifier.** It returns class + confidence per image — no bounding boxes — so the 3D markers cannot represent pixel-verified lesion positions.
 - **Marker positions are a documented virtual projection, not GPS.** Detections are mapped through a simulated nadir pinhole camera at the drone's capture position (with a deterministic survey-grid fallback). This is deterministic and consistent with the flight path, but it is **not** real geospatial ground truth — the UI labels it accordingly. Real GPS/telemetry integration would slot in behind the same `setAiMarkers()` API.
 - **The drone is virtual.** It simulates the survey workflow in the browser; it does not control physical hardware.
