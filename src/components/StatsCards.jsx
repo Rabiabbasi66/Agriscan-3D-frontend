@@ -145,7 +145,7 @@ export default function StatsCards() {
     : STATS
 
   return (
-    <section className="py-16 px-6 max-w-7xl mx-auto" id="analytics">
+    <section className="py-16 px-6 max-w-7xl mx-auto">
       <div className="mb-10">
         <div className="flex items-center gap-3 mb-3">
           <div className="w-6 h-px" style={{ background: 'var(--primary)' }} />

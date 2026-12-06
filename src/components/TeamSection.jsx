@@ -324,7 +324,7 @@ function TiltCard({ member, index }) {
 
 export default function TeamSection() {
   return (
-    <section className="py-20 px-6 max-w-7xl mx-auto" id="team">
+    <section className="py-20 px-6 max-w-7xl mx-auto">
       <motion.div
         className="mb-14"
         initial={{ opacity: 0, y: 40 }}
