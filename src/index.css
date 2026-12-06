@@ -51,6 +51,7 @@
   --term-text-mid: #a8d4a8;
   --term-text-soft: #cfe8cf;
   --neon-amber: #ffaa20;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
 :root.light {

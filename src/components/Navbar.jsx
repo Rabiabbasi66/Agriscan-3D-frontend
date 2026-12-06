@@ -118,6 +118,7 @@ export default function Navbar() {
             className="md:hidden glass-panel p-2 rounded-lg flex items-center justify-center transition-all duration-200"
             style={{ color: 'var(--muted-foreground)', width: 38, height: 38 }}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               {mobileOpen ? (
