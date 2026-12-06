@@ -49,7 +49,7 @@ export default function AlertFeed() {
   }, [newIdx])
 
   return (
-    <div className="agri-card h-full flex flex-col" id="detections">
+    <div className="agri-card h-full flex flex-col">
       <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2.5">
           <div className="w-2 h-2 rounded-full animate-blink" style={{ background: 'var(--neon-red)' }} />

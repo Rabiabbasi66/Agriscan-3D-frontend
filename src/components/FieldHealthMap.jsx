@@ -240,7 +240,7 @@ export default function FieldHealthMap() {
           2D Crop Health Overview
         </h2>
         <p className="mt-2" style={{ color: 'var(--icon-muted)', fontSize: '14px' }}>
-          Top-down thermal health map — hover cells to inspect. Green dot tracks live drone position.
+          Top-down simulated health map — hover cells to inspect. Green dot tracks the virtual drone position.
         </p>
       </div>
 

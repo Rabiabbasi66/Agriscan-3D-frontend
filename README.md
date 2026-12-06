@@ -54,7 +54,7 @@ The **frontend** (this repository) owns the entire user experience: the 3D/WebGL
 
 ### AI Disease Detection
 - **Image upload → AI prediction** workflow with an in-browser scanning animation.
-- Real **YOLOv8** inference through the deployed classifier service (anonymous scans) **or** the FastAPI backend (authenticated, persisted scans).
+- Real **YOLOv8n-cls** inference through the FastAPI backend — anonymous scans run the model without persisting; signed-in scans are persisted to MongoDB.
 - Per-detection **class label and confidence**, with a derived severity tier (healthy / low / medium / high).
 - **HEALTHY vs DISEASED** status derived from the actual prediction data — failed scans never fabricate a result.
 - Scan report shows detection count, average confidence, and inference time when available.
@@ -83,24 +83,18 @@ flowchart TB
         SCENE["Three.js Scene<br/>FarmSceneController · Drone · AI Markers"]
     end
 
-    subgraph CLOUD["Remote AI Classifier (Google Cloud Run)"]
-        CLF["Ultralytics YOLOv8<br/>POST /predict"]
-    end
-
-    subgraph API["FastAPI Backend (separate repo)"]
+    subgraph API["FastAPI Backend (agriscan-backend repo)"]
         ROUTERS["REST API /api/v1<br/>auth · predict · predictions"]
-        PRED["DiseasePredictor<br/>models/best.pt"]
+        PRED["DiseasePredictor<br/>YOLOv8n-cls + DomainGuard<br/>models/best.pt"]
     end
 
     DB[("MongoDB<br/>predictions")]
 
-    UI -- "image (multipart) + Bearer key" --> CLF
     UI -- "image (multipart) + JWT" --> ROUTERS
     ROUTERS --> PRED
     ROUTERS -- "persist prediction" --> DB
     ROUTERS -- "history (owner-scoped)" --> DB
     UI -- "normalizePrediction()" --> SCENE
-    CLF -- "class + confidence" --> UI
     ROUTERS -- "disease + confidence + id" --> UI
 ```
 
@@ -108,10 +102,10 @@ flowchart TB
 
 | Layer | Responsibility |
 | --- | --- |
-| React UI | Uploads the image, renders the scan report, history, analytics, and auth controls. |
+| React UI | Uploads the image, renders the scan report, history, analytics, and auth controls. All inference goes through the FastAPI backend — there is no second classifier. |
 | Three.js scene | Owns the 3D farm, virtual drone, and AI markers; receives normalized detections through `FarmSceneController.setAiMarkers()`. |
-| Remote classifier | Stateless YOLOv8 classification for anonymous scans (`POST /predict`). |
-| FastAPI backend | JWT auth, authenticated/persisted inference (`/api/v1/predict`), owner-scoped history (`/api/v1/predictions`), and analytics data. |
+| FastAPI backend | JWT auth, inference (`/api/v1/predict`, anonymous or authenticated), owner-scoped history (`/api/v1/predictions`), and analytics data. |
+| DiseasePredictor | Loads `models/best.pt` (YOLOv8n-cls, 38 classes) plus the DomainGuard plant-image gate; runs TTA + multi-crop inference on CPU. |
 | MongoDB | Stores every persisted prediction with its user attribution, class result, confidence, and timestamps. |
 
 ---
@@ -120,9 +114,9 @@ flowchart TB
 
 1. **The user opens the app** — the 3D farm loads with the virtual drone patrolling and the four demo disease zones visible as the fallback visualization.
 2. **The user starts a scan** from the Image Scanner section and provides a crop image.
-3. **The frontend sends the image** as `multipart/form-data`:
-   - **Signed in** → `POST {VITE_API_BASE_URL}/api/v1/predict` with the JWT. The backend runs inference, **persists the prediction to MongoDB** under the authenticated user, and returns the result.
-   - **Anonymous** (or if the backend is unreachable) → `POST {VITE_API_URL}/predict` directly to the deployed YOLOv8 classifier.
+3. **The frontend sends the image** as `multipart/form-data` to `POST {VITE_API_BASE_URL}/api/v1/predict`:
+   - **Signed in** → with the JWT. The backend runs inference, **persists the prediction to MongoDB** under the authenticated user, and returns the result.
+   - **Anonymous** → the same endpoint without a token; inference still runs, but the scan is not persisted (`saved_to_db: false`).
 4. **The AI result returns** — disease/class label, confidence, inference time, and (for persisted scans) the prediction ID and database status.
 5. **The frontend normalizes the response** (`normalizePrediction()`) into a uniform detection list, whatever the source.
 6. **React state updates**: the scan report renders the real detections, prediction history and field analytics refresh on their next load, and the normalized detections flow into `FarmViewer3D` as props.
@@ -141,8 +135,9 @@ flowchart TB
 | Task | **Single-image classification** — top-1 class + probability |
 | Classes | **38 crop/disease classes** from the PlantVillage label space (e.g. `Tomato___Early_blight`, `Corn_(maize)___healthy`) |
 | Training | `train_model.py` in the backend repo; dataset scripts pull the PlantVillage dataset |
+| Validation | **96.2% top-1 accuracy** on **11,372 validation images** (38 classes), measured on the held-out split |
 | Output fields | `disease`, `crop`, `confidence` (0–100), `is_healthy`, `class_name`, `class_index` |
-| Thresholds | Classifier request defaults: `conf=0.25`, `iou=0.7`, `imgsz=640` |
+| Thresholds | `YOLO_CONFIDENCE_THRESHOLD` (default `0.40`) in backend `config.py`; inference runs at `imgsz=224` (the model's trained input size) |
 
 **How the frontend interprets results**
 
@@ -180,13 +175,13 @@ All 3D code lives in `src/three/` as framework-agnostic modules; React only moun
 | 3D | Three.js 0.160 |
 | Styling | Tailwind CSS 3 + custom CSS design tokens |
 | Language | JavaScript (ES modules) |
-| AI serving | Ultralytics YOLOv8 (Cloud Run classifier) + FastAPI inference |
+| AI serving | Ultralytics YOLOv8n-cls + DomainGuard (in-process in FastAPI) |
 | Backend | FastAPI, Uvicorn (Python 3.11) |
 | Database | MongoDB (Motor / pymongo, Atlas-ready) |
 | Auth | JWT (python-jose) + bcrypt password hashing |
 | Testing | pytest (backend) |
 | Containerization | Docker (backend, CPU-only PyTorch) |
-| Deployment | Vercel (frontend) · Docker/Cloud-Run-ready (backend) |
+| Deployment | Vercel (frontend) · Docker or Modal (backend) |
 
 ---
 
@@ -236,26 +231,30 @@ Agriscan-3D-frontend/
 ```text
 agriscan-backend/
 ├── Dockerfile                # python:3.11-slim, CPU-only PyTorch, $PORT-aware CMD
+├── docker-compose.yml        # full local stack (api, worker, beat, redis, minio)
 ├── requirements.txt          # pinned production dependencies
+├── requirements-dev.txt      # pytest + dev tools
 ├── train_model.py            # YOLOv8 training script
 ├── download_dataset.py       # PlantVillage dataset download
-├── models/best.pt            # trained model weights (~2.9 MB)
+├── modal_app.py              # Modal deployment entrypoint (same FastAPI app)
+├── models/
+│   ├── best.pt               # trained YOLOv8n-cls weights (~2.9 MB)
+│   └── domain_guard.npz      # DomainGuard plant-image gate
 ├── test_images/              # sample images for manual testing
-├── tests/                    # pytest suite (auth, predictions, database config, …)
+├── tests/                    # pytest suite (auth, predictions, fixes, …)
 └── app/
     ├── main.py               # FastAPI app, router registry, middleware
     ├── config.py             # pydantic-settings configuration
     ├── database.py           # MongoDB client/lifecycle (env-configured)
     ├── dependencies.py       # JWT current-user dependencies
     ├── security.py           # password hashing / token handling
-    ├── routers/              # auth, predict, predictions, farms, fields,
-    │   ├── …                 # uploads, results, notifications, health
+    ├── routers/              # auth, predict, predictions, farms, health, …
     ├── services/
-    │   └── disease_predictor.py  # YOLOv8 inference (models/best.pt)
+    │   └── disease_predictor.py  # YOLOv8 + DomainGuard inference (models/best.pt)
     ├── schemas/              # request/response models
     ├── models/               # MongoDB document helpers
     ├── workers/              # Celery tasks (optional batch pipeline)
-    └── utils/                # helpers
+    └── utils/                # helpers (rate limiter, logger, …)
 ```
 
 ---
@@ -264,16 +263,16 @@ agriscan-backend/
 
 **Backend repository:** [Rabiabbasi66/agriscan-backend](https://github.com/Rabiabbasi66/agriscan-backend)
 
-The frontend talks to **two services** (configured separately on purpose — auth/history must never be sent to the classifier):
+The frontend talks to **one backend**. Anonymous and signed-in scans hit the same endpoint; only persistence differs:
 
 ### 1. Disease prediction
 
-| | Signed-in (persisted) | Anonymous (classifier) |
+| | Signed-in (persisted) | Anonymous (not persisted) |
 | --- | --- | --- |
-| Endpoint | `POST {VITE_API_BASE_URL}/api/v1/predict` | `POST {VITE_API_URL}/predict` |
-| Auth | `Authorization: Bearer <JWT>` | `Authorization: Bearer <VITE_API_KEY>` |
-| Body | `multipart/form-data`, field `file` | `multipart/form-data`: `file`, optional `conf`, `iou`, `imgsz` |
-| Persisted to MongoDB | ✅ yes, attributed to the JWT user | ❌ no |
+| Endpoint | `POST {VITE_API_BASE_URL}/api/v1/predict` | same |
+| Auth | `Authorization: Bearer <JWT>` | no header (invalid/expired token → 401) |
+| Body | `multipart/form-data`, field `file` | same |
+| Persisted to MongoDB | ✅ yes, attributed to the JWT user | ❌ no (`saved_to_db: false`) |
 
 **FastAPI response contract:**
 
@@ -294,7 +293,7 @@ The frontend talks to **two services** (configured separately on purpose — aut
 }
 ```
 
-`saved_to_db` is honest: if MongoDB persistence fails, the prediction is still returned with `saved_to_db: false` and `prediction_id: null`. The remote classifier returns a different, Ultralytics-native shape (`images[].results[]` + `metadata.task`), which `normalizePrediction()` converts to the same internal detection format — no frontend component knows or cares which service answered.
+`saved_to_db` is honest: if MongoDB persistence fails, the prediction is still returned with `saved_to_db: false` and `prediction_id: null`. `normalizePrediction()` maps the FastAPI response into the internal detection format — no frontend component cares which fields came back.
 
 ### 2. Prediction history (JWT required)
 
@@ -325,10 +324,11 @@ Login returns a JWT access token (`TokenResponse`); the frontend attaches it as 
 - **Git**
 - A modern browser (the 3D scene uses WebGL via Three.js `WebGLRenderer`)
 
-### Clone
+### Clone both repositories
 
 ```bash
 git clone https://github.com/Rabiabbasi66/Agriscan-3D-frontend.git
+git clone https://github.com/Rabiabbasi66/agriscan-backend.git
 cd Agriscan-3D-frontend
 ```
 
@@ -348,16 +348,13 @@ cp .env.example .env.local
 
 ```dotenv
 # .env.local — never commit this file
-VITE_API_URL=https://your-yolov8-classifier.example.com
-VITE_API_KEY=your-classifier-api-key
 VITE_API_BASE_URL=http://localhost:8000
 ```
 
 | Variable | Purpose | Default when unset |
 | --- | --- | --- |
-| `VITE_API_URL` | Remote YOLOv8 classifier base URL (anonymous scans) | Deployed Cloud Run classifier |
-| `VITE_API_KEY` | Bearer key for the classifier above | empty |
-| `VITE_API_BASE_URL` | FastAPI backend base URL (auth, history, persisted scans) | `http://localhost:8000` |
+| `VITE_API_BASE_URL` | FastAPI backend base URL (auth, predict, history, analytics) | `http://localhost:8000` in dev; **required** in production builds (build fails loudly without it) |
+| `VITE_AUTH_TOKEN` | Optional static Bearer token fallback for environments without the login UI | none |
 
 > Vite inlines `VITE_*` variables **at build time** — after changing them, restart the dev server or redeploy.
 
@@ -388,7 +385,7 @@ venv\Scripts\activate            # Windows  (source venv/bin/activate on Linux/m
 pip install -r requirements.txt
 ```
 
-Create a `.env` in `backend/` (never commit it):
+Create a `.env` in the backend directory (never commit it). Required variable **names** (see `backend/.env.example` for details):
 
 ```dotenv
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/<database>
@@ -397,11 +394,15 @@ JWT_SECRET_KEY=replace-with-a-long-random-secret
 ALLOWED_ORIGINS=["http://localhost:3000"]
 ```
 
-Start the API (the trained model must be at `models/best.pt`):
+Other notable settings: `MAX_UPLOAD_SIZE` (10 MB), `JWT_EXPIRE_MINUTES`, `YOLO_CONFIDENCE_THRESHOLD` (0.40), `ENABLE_DOMAIN_ROUTERS` (leave `false` — see below), and `CORS_ORIGIN_REGEX` (default empty = match nothing extra beyond `ALLOWED_ORIGINS`).
+
+Start the API **from the backend directory** (the trained model must be at `models/best.pt`, and `models/domain_guard.npz` for the DomainGuard gate):
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
+
+Note: the rate limiter is **single-worker only** — run one uvicorn worker, or swap in Redis before scaling out.
 
 ### Docker
 
@@ -410,7 +411,7 @@ docker build -t agriscan-backend .
 docker run -p 8080:8080 --env-file .env -e PORT=8080 agriscan-backend
 ```
 
-The image is production-oriented: Python 3.11 slim base, **CPU-only PyTorch** (installed from the official CPU wheel index, avoiding the multi-GB CUDA stack), and a `CMD` that honours Cloud Run's `$PORT` with `8000` as the local fallback (`uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`). All secrets are injected via environment variables — none are hardcoded or baked into the image.
+The image is production-oriented: Python 3.11 slim base, **CPU-only PyTorch** (installed from the official CPU wheel index, avoiding the multi-GB CUDA stack), and a `CMD` that honours `$PORT` with `8000` as the local fallback (`uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`). All secrets are injected via environment variables — none are hardcoded or baked into the image. For the full local stack use `docker compose up` (add `--profile monitoring` for Flower; the `flower` service is optional and its package is not in `requirements.txt`).
 
 The API then serves at `http://localhost:8000` (docs at `/docs`); set the frontend's `VITE_API_BASE_URL=http://localhost:8000` for local development.
 
@@ -418,8 +419,8 @@ The API then serves at `http://localhost:8000` (docs at `/docs`); set the fronte
 
 ## 🔐 Environment Variables & Security
 
-- **Frontend (public, build-time):** `VITE_API_URL`, `VITE_API_KEY`, `VITE_API_BASE_URL`. Anything prefixed `VITE_` is embedded in the shipped JavaScript bundle — treat the classifier key accordingly and rely on the service's per-key restrictions.
-- **Backend (private, runtime):** `MONGODB_URI`, `MONGODB_DB_NAME`, `JWT_SECRET_KEY`, `ALLOWED_ORIGINS`, and optional integration keys. These are supplied through environment variables / container secrets and are **never** hardcoded in source.
+- **Frontend (public, build-time):** `VITE_API_BASE_URL`, and optional `VITE_AUTH_TOKEN`. Anything prefixed `VITE_` is embedded in the shipped JavaScript bundle — never put secrets behind that prefix. There is intentionally **no** `VITE_API_KEY`/`VITE_API_URL`: all inference goes through the FastAPI backend.
+- **Backend (private, runtime):** `MONGODB_URI`, `MONGODB_DB_NAME`, `JWT_SECRET_KEY`, `ALLOWED_ORIGINS`, `CORS_ORIGIN_REGEX`, `MAX_UPLOAD_SIZE`, `YOLO_CONFIDENCE_THRESHOLD`, and optional integration keys. These are supplied through environment variables / container secrets and are **never** hardcoded in source.
 - `.env`, `.env.local`, and `backend/.env` are **gitignored**; only placeholder-only `.env.example` files are tracked.
 - Passwords are bcrypt-hashed; JWTs are signed with a configuration-provided secret and expire; prediction ownership is derived from the **verified JWT subject**, never from a client-supplied user ID.
 - Never commit real credentials, MongoDB URIs, or API keys to either repository.
@@ -457,10 +458,9 @@ Meanwhile, the live application is the best demo: **[https://agriscan-3d.vercel.
 | Component | Platform | Status |
 | --- | --- | --- |
 | Frontend (this repo) | **Vercel** | ✅ Live — [https://agriscan-3d.vercel.app](https://agriscan-3d.vercel.app/) |
-| YOLOv8 classifier | **Google Cloud Run** (containerized Ultralytics serving) | ✅ Live — configured via `VITE_API_URL` |
-| FastAPI backend | Dockerized (CPU-only PyTorch, `$PORT`-aware `CMD` for Cloud Run) | Container build and runtime verified; public deployment pending |
+| FastAPI backend + YOLOv8 | Docker image or **Modal** (`modal_app.py`) | Container build and runtime verified; public deployment pending |
 
-The frontend is deployed by connecting this repository to Vercel (`npm run build`, output `dist/`, framework Vite). Set `VITE_API_URL`, `VITE_API_KEY`, and `VITE_API_BASE_URL` as Vercel environment variables, and **redeploy** after changing them (Vite inlines them at build time). The backend's CORS is configuration-driven (`ALLOWED_ORIGINS`), so the Vercel domain can be allowed without code changes.
+The frontend is deployed by connecting this repository to Vercel (`npm run build`, output `dist/`, framework Vite). Set `VITE_API_BASE_URL` as a Vercel environment variable, and **redeploy** after changing it (Vite inlines it at build time). The backend's CORS is configuration-driven (`ALLOWED_ORIGINS` + optional `CORS_ORIGIN_REGEX`), so the Vercel domain can be allowed without code changes.
 
 ---
 
