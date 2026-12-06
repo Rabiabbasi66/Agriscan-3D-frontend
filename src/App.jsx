@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react'
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import Navbar from './components/Navbar'
 import FarmViewer3D from './components/FarmViewer3D'
 import StatsCards from './components/StatsCards'
@@ -59,7 +59,7 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
           </h1>
 
           <p className="text-sm md:text-base max-w-xl mb-5 md:mb-6 hero-enter hero-enter-3" style={{ color: 'var(--card-foreground)', lineHeight: '1.6', opacity: 0.9 }}>
-            Autonomous drone flyover with YOLOv8 real-time AI disease detection. Pinpoint crop pathologies mapped directly to 3D field coordinates.
+            Virtual drone flyover with YOLOv8 AI disease detection. Pinpoint crop pathologies mapped directly to 3D field coordinates.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 md:gap-4 pointer-events-auto hero-enter hero-enter-4">
@@ -98,8 +98,8 @@ function TechBanner() {
     { label: 'WebGL', value: 'Active' },
     { label: 'Backend API', value: 'FastAPI' },
     { label: 'Frontend', value: 'React 18' },
-    { label: 'Latency', value: '< 340ms' },
-    { label: 'Detection Accuracy', value: '97.3%' },
+    { label: 'Latency', value: '≈ 80 ms / img (CPU)' },
+    { label: 'Validation Accuracy', value: '96.2%' },
     { label: 'Telemetry', value: 'Nadir Pinhole' },
   ]
 
@@ -174,6 +174,14 @@ export default function App() {
   const [selectedDetectionId, setSelectedDetectionId] = useState(null)
   const [scrollProgress, setScrollProgress] = useState(0)
   const [missionConfig, setMissionConfig] = useState({ speed: 4, pattern: 'lissajous', running: true })
+  const handleMissionConfigChange = useCallback(
+    (c) => setMissionConfig(prev => ({ ...prev, ...c })),
+    []
+  )
+  const handleMissionRunningChange = useCallback(
+    (r) => setMissionConfig(prev => ({ ...prev, running: r })),
+    []
+  )
   const sectionsRef = React.useRef(null)
 
   // Initialize GSAP ScrollTrigger
@@ -301,8 +309,8 @@ export default function App() {
           <section className="page-section">
             <div className="container-center">
               <ScanDashboard
-                onConfigChange={(c) => setMissionConfig(prev => ({ ...prev, ...c }))}
-                onRunningChange={(r) => setMissionConfig(prev => ({ ...prev, running: r }))}
+                onConfigChange={handleMissionConfigChange}
+                onRunningChange={handleMissionRunningChange}
               />
             </div>
           </section>
