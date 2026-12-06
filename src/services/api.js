@@ -120,7 +120,11 @@ export const registerUser = async ({ email, password, fullName, phone }) => {
 
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(body?.detail || 'Registration failed')
+    throw new Error(
+      (Array.isArray(body?.detail)
+        ? body.detail.map((d) => d.msg).join('; ')
+        : body?.detail) || 'Registration failed'
+    )
   }
   return body
 }
