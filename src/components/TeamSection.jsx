@@ -186,7 +186,7 @@ function TiltCard({ member, index }) {
       <div
         className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-500"
         style={{
-          background: `radial-gradient(circle at ${glare.x}% ${glare.y}%, ${member.color}15 0%, transparent 60%)`,
+          background: `radial-gradient(circle at ${glare.x}% ${glare.y}%, color-mix(in srgb, ${member.color} 8%, transparent) 0%, transparent 60%)`,
           transform: 'translateZ(-1px)',
         }}
       />
@@ -223,7 +223,7 @@ function TiltCard({ member, index }) {
           <div
             className="absolute inset-0 rounded-full pointer-events-none"
             style={{
-              boxShadow: `inset 0 0 20px ${member.color}30, 0 0 20px ${member.color}20`,
+              boxShadow: `inset 0 0 20px color-mix(in srgb, ${member.color} 19%, transparent), 0 0 20px color-mix(in srgb, ${member.color} 12%, transparent)`,
             }}
           />
         </motion.div>
@@ -265,8 +265,8 @@ function TiltCard({ member, index }) {
               style={{
                 fontFamily: 'monospace',
                 fontSize: '10px',
-                background: `${member.color}15`,
-                border: `1px solid ${member.color}40`,
+                background: `color-mix(in srgb, ${member.color} 8%, transparent)`,
+                border: `1px solid color-mix(in srgb, ${member.color} 25%, transparent)`,
                 color: member.color,
                 letterSpacing: '0.04em',
               }}

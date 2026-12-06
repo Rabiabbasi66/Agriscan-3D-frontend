@@ -256,6 +256,11 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
             {scanning ? 'SCANNING ACTIVE' : 'PAUSED'}
           </span>
         </div>
+        <div className="glass-panel px-2 py-1 pointer-events-auto" title="All drone telemetry on this HUD is simulated">
+          <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.08em' }}>
+            SIMULATED
+          </span>
+        </div>
         <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 pointer-events-auto">
           <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
             ALT: <span style={{ color: 'var(--foreground)' }}>{mission ? `${mission.altitude.toFixed(1)}m` : '10.2m'}</span>

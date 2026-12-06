@@ -22,6 +22,7 @@ function AnimatedNumber({ target, suffix = '' }) {
 const STATS = [
   {
     label: 'Field Health Score',
+    demo: true,
     value: '84.2',
     sub: 'Overall crop vitality index',
     trend: '+2.4% vs last scan',
@@ -35,6 +36,7 @@ const STATS = [
   },
   {
     label: 'Diseased Zones',
+    demo: true,
     value: '4',
     sub: 'Across 3 field sectors',
     trend: '+1 since yesterday',
@@ -49,6 +51,7 @@ const STATS = [
   },
   {
     label: 'Area Scanned',
+    demo: true,
     value: '142',
     sub: 'Hectares this session',
     trend: '93% of total field',
@@ -61,10 +64,10 @@ const STATS = [
     ),
   },
   {
-    label: 'AI Confidence',
-    value: '97.3',
-    sub: 'YOLOv8 detection accuracy',
-    trend: '1,204 images processed',
+    label: 'Validation Accuracy',
+    value: '96.2',
+    sub: 'YOLOv8n-cls · 11,372 val images',
+    trend: '38 classes',
     trendUp: true,
     accent: '#a78bfa',
     icon: (
@@ -75,6 +78,7 @@ const STATS = [
   },
   {
     label: 'Drone Battery',
+    demo: true,
     value: '73',
     sub: 'Estimated 41 min remaining',
     trend: 'Charging in 8 hrs',
@@ -88,6 +92,7 @@ const STATS = [
   },
   {
     label: 'Scan Sessions',
+    demo: true,
     value: '28',
     sub: 'This month',
     trend: '+6 vs last month',
@@ -115,7 +120,8 @@ export default function StatsCards() {
       const items = res.data
       const diseased = items.filter((p) => p.is_healthy === false).length
       const confs = items.map((p) => Number(p.confidence) || 0)
-      const avgConf = confs.length ? (confs.reduce((a, b) => a + b, 0) / confs.length) * 100 : 0
+      const avgRaw = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0
+      const avgConf = avgRaw <= 1 ? avgRaw * 100 : avgRaw
       const healthScore = items.length ? Math.round(((items.length - diseased) / items.length) * 1000) / 10 : 0
       setReal({
         scans: res.total ?? items.length,
@@ -160,19 +166,22 @@ export default function StatsCards() {
             className="agri-card p-5 relative overflow-hidden group transition-all duration-300"
             style={{ animationDelay: `${i * 80}ms` }}
             onMouseEnter={e => {
-              e.currentTarget.style.borderColor = stat.accent + '88'
-              e.currentTarget.style.boxShadow = `0 0 24px ${stat.accent}20`
+              e.currentTarget.style.borderColor = `color-mix(in srgb, ${stat.accent} 53%, transparent)`
+              e.currentTarget.style.boxShadow = `0 0 24px color-mix(in srgb, ${stat.accent} 12%, transparent)`
             }}
             onMouseLeave={e => {
               e.currentTarget.style.borderColor = 'var(--border)'
               e.currentTarget.style.boxShadow = 'none'
             }}
           >
-            <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: `linear-gradient(90deg, ${stat.accent}66, transparent)` }} />
+            <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: `linear-gradient(90deg, color-mix(in srgb, ${stat.accent} 40%, transparent), transparent)` }} />
 
             <div className="flex items-start justify-between mb-3">
               <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                 {stat.label}
+                {!real && stat.demo && (
+                  <span style={{ opacity: 0.6 }}> · DEMO</span>
+                )}
               </span>
               <span style={{ color: stat.accent, opacity: 0.85 }}>{stat.icon}</span>
             </div>
@@ -180,7 +189,7 @@ export default function StatsCards() {
             <div className="flex items-end gap-1 mb-1">
               <span className="font-display text-2xl sm:text-3xl font-700 break-all" style={{ color: 'var(--foreground)', lineHeight: 1 }}>
                 <AnimatedNumber target={parseFloat(stat.value)} />
-                {Number.isFinite(parseFloat(stat.value)) && (stat.label.includes('Score') || stat.label.includes('Confidence') || stat.label.includes('Battery') ? '%' : stat.label === 'Area Scanned' ? ' ha' : '')}
+                {Number.isFinite(parseFloat(stat.value)) && (stat.label.includes('Score') || stat.label.includes('Confidence') || stat.label.includes('Battery') || stat.label.includes('Accuracy') ? '%' : stat.label === 'Area Scanned' ? ' ha' : '')}
               </span>
             </div>
 
@@ -197,7 +206,7 @@ export default function StatsCards() {
               </span>
             </div>
 
-            {(stat.label.includes('Score') || stat.label.includes('Battery') || stat.label.includes('Confidence')) && (
+            {Number.isFinite(parseFloat(stat.value)) && (stat.label.includes('Score') || stat.label.includes('Battery') || stat.label.includes('Confidence') || stat.label.includes('Accuracy')) && (
               <div className="health-bar mt-3">
                 <div
                   className="health-bar-fill"

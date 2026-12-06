@@ -225,8 +225,8 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
 
           <div className="grid grid-cols-2 gap-3 mt-auto">
             {[
-              { l: 'Images / session', v: '1,204' },
-              { l: 'Processing time', v: '0.34s' },
+              { l: 'Images / session', v: '—' },
+              { l: 'Processing time', v: '≈ 80 ms (CPU)' },
               { l: 'Model', v: 'YOLOv8n-cls' },
               { l: 'Classes trained', v: '38' },
             ].map(s => (
