@@ -14,7 +14,7 @@ const formatPosition = (p) => `x ${p.x.toFixed(1)} · z ${p.z.toFixed(1)}`
  * `detections` (normalised AI scan results) become 3D markers; without them the
  * demo disease zones remain as the fallback visualisation.
  */
-export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgress = 0, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
+export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
   const mountRef = useRef(null)
   const controllerRef = useRef(null)
   const [scanning, setScanning] = useState(true)
@@ -32,7 +32,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   // can apply them even if the prop-sync effects already ran (no-op) before
   // the controller existed.
   const pendingPropsRef = useRef({ scanning: true, droneSpeed: 0.004, scrollProgress: 0, flightPattern: 'lissajous', detections: null })
-  pendingPropsRef.current = { scanning, droneSpeed, scrollProgress, flightPattern, detections }
+  pendingPropsRef.current = { scanning, droneSpeed, scrollProgress: scrollProgressRef?.current ?? 0, flightPattern, detections }
 
   // Computed once per detections change: the HUD reads it in several places and
   // re-renders on every mission tick.
@@ -112,6 +112,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
         return
       }
       controllerRef.current = controller
+      if (sceneControllerRef) sceneControllerRef.current = controller
 
       // Apply props that may have changed while the controller was deferred.
       const p = pendingPropsRef.current
@@ -140,6 +141,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
         controller.container.removeEventListener('click', handleCanvasClick)
         controller.dispose()
         controllerRef.current = null
+        if (sceneControllerRef) sceneControllerRef.current = null
       }
     }
   }, [handleCanvasClick])
@@ -153,9 +155,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
     controllerRef.current?.setDroneSpeed(droneSpeed)
   }, [droneSpeed])
 
-  useEffect(() => {
-    controllerRef.current?.setScrollProgress(scrollProgress)
-  }, [scrollProgress])
+  // scrollProgress is driven imperatively by App via scrollProgressRef /
+  // sceneControllerRef — no prop effect needed here.
 
   useEffect(() => {
     controllerRef.current?.setFlightPattern?.(flightPattern)
@@ -217,7 +218,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
 
   if (webglError) {
     return (
-      <div className="relative w-full h-full flex items-center justify-center" id="overview">
+      <div className="relative w-full h-full flex items-center justify-center">
         <div className="agri-card p-8 text-center max-w-sm" role="alert">
           <div style={{ fontFamily: 'monospace', fontSize: '11px', letterSpacing: '0.1em', color: 'var(--neon-orange)', textTransform: 'uppercase', marginBottom: 8 }}>
             WebGL unavailable
@@ -234,7 +235,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   }
 
   return (
-    <div className="relative w-full h-full" id="overview">
+    <div className="relative w-full h-full">
       <div ref={mountRef} className="w-full h-full" />
 
       <div

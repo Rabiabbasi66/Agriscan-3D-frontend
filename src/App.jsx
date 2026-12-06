@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react'
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import Navbar from './components/Navbar'
 import FarmViewer3D from './components/FarmViewer3D'
 import StatsCards from './components/StatsCards'
@@ -16,7 +16,7 @@ import { normalizePrediction } from './services/api'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgress = 0, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
+function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
   return (
     <div className="hero-wrapper" id="overview">
       {/* Ambient aurora glows behind the 3D scene */}
@@ -29,7 +29,8 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
             detections={detections}
             selectedDetectionId={selectedDetectionId}
             onSelectionChange={onDetectionSelect}
-            scrollProgress={scrollProgress}
+            scrollProgressRef={scrollProgressRef}
+            sceneControllerRef={sceneControllerRef}
             flightPattern={flightPattern}
             missionSpeed={missionSpeed}
             missionRunning={missionRunning}
@@ -39,7 +40,6 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
 
       <div
         className="relative z-10 flex flex-col justify-end h-full pb-14 md:pb-16 px-4 md:px-8 pointer-events-none container-center hero-content"
-        style={{ ['--scroll-p']: scrollProgress }}
       >
         <div className="max-w-3xl">
           <div className="flex items-center gap-3 mb-3 md:mb-4 hero-enter hero-enter-1">
@@ -172,7 +172,11 @@ export default function App() {
   const [loadProgress, setLoadProgress] = useState(15)
   const [aiDetections, setAiDetections] = useState(null)
   const [selectedDetectionId, setSelectedDetectionId] = useState(null)
-  const [scrollProgress, setScrollProgress] = useState(0)
+  // Scroll progress is pushed straight to the DOM/CSS var and the 3D
+  // controller via refs — setState here would re-render the whole tree on
+  // every scroll event.
+  const scrollProgressRef = useRef(0)
+  const sceneControllerRef = useRef(null)
   const [missionConfig, setMissionConfig] = useState({ speed: 4, pattern: 'lissajous', running: true })
   const handleMissionConfigChange = useCallback(
     (c) => setMissionConfig(prev => ({ ...prev, ...c })),
@@ -245,7 +249,9 @@ export default function App() {
       const scrollTop = window.scrollY
       const docHeight = document.documentElement.scrollHeight - window.innerHeight
       const progress = docHeight > 0 ? scrollTop / docHeight : 0
-      setScrollProgress(progress)
+      scrollProgressRef.current = progress
+      document.documentElement.style.setProperty('--scroll-p', String(progress))
+      sceneControllerRef.current?.setScrollProgress(progress)
     }
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
@@ -286,7 +292,8 @@ export default function App() {
           detections={aiDetections}
           selectedDetectionId={selectedDetectionId}
           onDetectionSelect={setSelectedDetectionId}
-          scrollProgress={scrollProgress}
+          scrollProgressRef={scrollProgressRef}
+          sceneControllerRef={sceneControllerRef}
           flightPattern={missionConfig.pattern}
           missionSpeed={missionConfig.speed}
           missionRunning={missionConfig.running}
