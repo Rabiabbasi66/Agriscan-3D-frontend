@@ -266,6 +266,7 @@ export default class FarmSceneController {
   /** Reset camera to the default isometric view overlooking the field. */
   resetCamera() {
     this.cameraMode = 'overview'
+    this.controls.enabled = true
     this.controls.target.set(0, 4, 0)
     this.camera.position.set(45, 38, 55)
     this.controls.update()
