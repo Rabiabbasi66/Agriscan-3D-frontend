@@ -22,16 +22,15 @@ const API_BASE_URL = /^https?:\/\//.test(envApiBaseUrl)
   : 'http://localhost:8000'
 
 // Bearer token for the tab session only (sessionStorage, never persisted).
-// VITE_AUTH_TOKEN is a static fallback for environments without the login UI.
+// Never read a token from a VITE_ env var: anything prefixed VITE_ is
+// inlined into the public browser bundle. Tokens come only from login.
 const TOKEN_STORAGE_KEY = 'agriscan.auth.token'
 
 let authToken = null
 try {
-  authToken = sessionStorage.getItem(TOKEN_STORAGE_KEY)
-    || import.meta.env.VITE_AUTH_TOKEN
-    || null
+  authToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || null
 } catch {
-  authToken = import.meta.env.VITE_AUTH_TOKEN || null
+  authToken = null
 }
 
 export const hasAuthToken = () => Boolean(authToken)
