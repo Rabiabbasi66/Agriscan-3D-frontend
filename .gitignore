@@ -137,3 +137,14 @@ THESIS_GUIDE.md
 
 # Local viva/docs notes - shared out-of-band, not for the repo
 docs/
+
+# =====================
+# Keys / certificates / service accounts
+# =====================
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+.streamlit/secrets.toml
+.vercel/
