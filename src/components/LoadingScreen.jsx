@@ -3,6 +3,9 @@ import React from 'react'
 export default function LoadingScreen({ visible = true, progress = 0 }) {
   return (
     <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading AgriScan 3D"
       style={{
         position: 'fixed',
         inset: 0,
@@ -109,6 +112,11 @@ export default function LoadingScreen({ visible = true, progress = 0 }) {
       {/* Progress Bar & Status */}
       <div style={{ width: 'min(260px, 80vw)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
         <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+          aria-label="Loading progress"
           style={{
             width: '100%',
             height: 4,

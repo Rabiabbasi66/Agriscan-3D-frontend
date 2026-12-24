@@ -123,7 +123,7 @@ function drawFieldLayer(ctx, W, H, field) {
 }
 
 /** Moving drone marker (scan radius, dot, cross hairs). */
-function drawDrone(ctx, W, H, col, row) {
+function drawDrone(ctx, W, H, col, row, green) {
   const cellW = W / FIELD_COLS
   const cellH = H / FIELD_ROWS
   const dx = (col + 0.5) * cellW
@@ -136,12 +136,12 @@ function drawDrone(ctx, W, H, col, row) {
   ctx.arc(dx, dy, cellW * 2.5, 0, Math.PI * 2)
   ctx.stroke()
 
-  ctx.fillStyle = neonGreen()
+  ctx.fillStyle = green
   ctx.beginPath()
   ctx.arc(dx, dy, 4, 0, Math.PI * 2)
   ctx.fill()
 
-  ctx.strokeStyle = neonGreen()
+  ctx.strokeStyle = green
   ctx.lineWidth = 1
   ctx.globalAlpha = 0.7
   ctx.beginPath()
@@ -168,6 +168,8 @@ export default function FieldHealthMap() {
 
     let raf = 0
     let size = null
+    let onScreen = true
+    let green = neonGreen()
 
     const setup = () => {
       const dpr = window.devicePixelRatio || 1
@@ -175,6 +177,7 @@ export default function FieldHealthMap() {
       const H = canvas.offsetHeight
       if (!W || !H) return null
 
+      green = neonGreen()
       canvas.width = W * dpr
       canvas.height = H * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -190,28 +193,60 @@ export default function FieldHealthMap() {
       return { layer, W, H }
     }
 
-    const onResize = () => { size = setup() }
-
+    const canRun = () => onScreen && !document.hidden
+    const stop = () => {
+      if (raf) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      }
+    }
     const animate = () => {
+      raf = 0
+      if (!canRun()) return
       tRef.current += 0.018
       const t = tRef.current
       const col = Math.round(((Math.sin(t) * 0.5 + 0.5) * (FIELD_COLS - 2)) + 0.5)
       const row = Math.round(((Math.sin(t * 2) * 0.25 + 0.5) * (FIELD_ROWS - 2)) + 0.5)
 
+      if (!size) size = setup()
       if (size) {
         ctx.drawImage(size.layer, 0, 0, size.W, size.H)
-        drawDrone(ctx, size.W, size.H, col, row)
+        drawDrone(ctx, size.W, size.H, col, row, green)
       }
       raf = requestAnimationFrame(animate)
     }
+    const start = () => {
+      if (raf || !canRun()) return
+      raf = requestAnimationFrame(animate)
+    }
+    const onResize = () => {
+      size = setup()
+      if (!raf && canRun()) start()
+    }
+    const onVisibility = () => (document.hidden ? stop() : start())
 
     size = setup()
-    window.addEventListener('resize', onResize)
-    animate()
+    const resizeObserver = new ResizeObserver(onResize)
+    resizeObserver.observe(canvas)
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1]
+        if (!entry) return
+        onScreen = entry.isIntersecting
+        if (onScreen) start()
+        else stop()
+      },
+      { threshold: 0 },
+    )
+    intersectionObserver.observe(canvas)
+    document.addEventListener('visibilitychange', onVisibility)
+    start()
 
     return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('resize', onResize)
+      stop()
+      resizeObserver.disconnect()
+      intersectionObserver.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [field])
 
@@ -248,6 +283,8 @@ export default function FieldHealthMap() {
         <div className="relative" style={{ height: '340px' }}>
           <canvas
             ref={canvasRef}
+            role="img"
+            aria-label="Simulated 2D crop health map. Hover cells to inspect health values."
             className="w-full h-full block rounded cursor-crosshair"
             onMouseMove={handleMouseMove}
             onMouseLeave={() => setHovered(null)}

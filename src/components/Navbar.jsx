@@ -24,7 +24,7 @@ export default function Navbar() {
         WebkitBackdropFilter: 'blur(16px)',
       }}
     >
-      <nav className="container-center flex items-center justify-between gap-4" style={{ height: 64 }}>
+      <nav aria-label="Main navigation" className="container-center flex items-center justify-between gap-4" style={{ height: 64 }}>
         {/* Logo */}
         <a
           href="#overview"
@@ -119,6 +119,7 @@ export default function Navbar() {
             style={{ color: 'var(--muted-foreground)', width: 38, height: 38 }}
             aria-label="Toggle menu"
             aria-expanded={mobileOpen}
+            aria-controls="mobile-menu"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               {mobileOpen ? (
@@ -141,6 +142,7 @@ export default function Navbar() {
       {/* Mobile Drawer Dropdown */}
       {mobileOpen && (
         <div
+          id="mobile-menu"
           className="md:hidden glass-panel mx-3 mb-3 p-4 animate-slide-down flex flex-col gap-3"
           style={{
             border: '1px solid var(--border)',

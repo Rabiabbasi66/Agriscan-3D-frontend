@@ -1,7 +1,7 @@
 // Saved predictions for the signed-in user (GET /api/v1/predictions).
 // States: restoring / signed out / loading / empty / error / list; details
 // expand inline instead of in a modal.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getPredictions, getPredictionById } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AuthPanel from './AuthPanel';
@@ -144,10 +144,25 @@ export default function PredictionHistory() {
   const [expandedId, setExpandedId] = useState(null);
   const [details, setDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  // Guards against stale responses: rapid toggles or page changes must not
+  // let an older detail/list response overwrite the current view.
+  const expandedIdRef = useRef(null);
+  const detailRequestRef = useRef(0);
+  const pageRequestRef = useRef(0);
+
+  const resetDetails = useCallback(() => {
+    detailRequestRef.current += 1;
+    expandedIdRef.current = null;
+    setExpandedId(null);
+    setDetails(null);
+    setLoadingDetails(false);
+  }, []);
 
   const loadPage = useCallback(async (p) => {
+    const requestId = ++pageRequestRef.current;
     setStatus('loading');
     const result = await getPredictions({ page: p, pageSize: PAGE_SIZE });
+    if (requestId !== pageRequestRef.current) return;
     if (!result || !Array.isArray(result.data)) {
       setStatus('error');
       return;
@@ -160,27 +175,43 @@ export default function PredictionHistory() {
   useEffect(() => {
     if (isRestoring) return;
     if (!isLoggedIn) {
+      pageRequestRef.current += 1;
+      resetDetails();
+      setPage(1);
       setHistory(null);
       setPagination(null);
       setStatus('signedOut');
       return;
     }
+    resetDetails();
+    setPage(1);
     loadPage(1);
-  }, [isLoggedIn, isRestoring, loadPage]);
+  }, [isLoggedIn, isRestoring, loadPage, resetDetails]);
 
   const handleToggle = useCallback(async (id) => {
-    if (expandedId === id) {
+    const requestId = ++detailRequestRef.current;
+    if (expandedIdRef.current === id) {
+      expandedIdRef.current = null;
       setExpandedId(null);
       setDetails(null);
+      setLoadingDetails(false);
       return;
     }
+    expandedIdRef.current = id;
     setExpandedId(id);
     setDetails(null);
     setLoadingDetails(true);
     const detail = await getPredictionById(id);
+    if (requestId !== detailRequestRef.current) return;
     setLoadingDetails(false);
     setDetails(detail && detail.data ? detail.data : null);
-  }, [expandedId]);
+  }, []);
+
+  const goToPage = useCallback((p) => {
+    resetDetails();
+    setPage(p);
+    loadPage(p);
+  }, [loadPage, resetDetails]);
 
   return (
     <div>
@@ -272,7 +303,7 @@ export default function PredictionHistory() {
                 <div className="flex items-center justify-between mt-4">
                   <button
                     type="button"
-                    onClick={() => { const p = page - 1; setPage(p); loadPage(p); }}
+                    onClick={() => goToPage(page - 1)}
                     disabled={page <= 1}
                     className="px-3 py-1.5 rounded text-xs font-600"
                     style={{
@@ -288,7 +319,7 @@ export default function PredictionHistory() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => { const p = page + 1; setPage(p); loadPage(p); }}
+                    onClick={() => goToPage(page + 1)}
                     disabled={page >= pagination.total_pages}
                     className="px-3 py-1.5 rounded text-xs font-600"
                     style={{

@@ -7,8 +7,9 @@
 // VITE_API_BASE_URL configures the backend origin. In development an unset or
 // malformed value falls back to localhost; in a production build it is a hard
 // error — silently pointing a deployed app at localhost helps nobody.
-const envApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim()
-const isProdBuild = Boolean(import.meta.env.PROD)
+const env = import.meta.env ?? {}
+const envApiBaseUrl = (env.VITE_API_BASE_URL || '').trim()
+const isProdBuild = Boolean(env.PROD)
 
 if (isProdBuild && !/^https?:\/\//.test(envApiBaseUrl)) {
   throw new Error(
@@ -21,33 +22,148 @@ const API_BASE_URL = /^https?:\/\//.test(envApiBaseUrl)
   ? envApiBaseUrl
   : 'http://localhost:8000'
 
-// Bearer token for the tab session only (sessionStorage, never persisted).
-// Never read a token from a VITE_ env var: anything prefixed VITE_ is
-// inlined into the public browser bundle. Tokens come only from login.
+// Bearer tokens for the tab session only (sessionStorage, never persisted
+// across browser restarts). Never read a token from a VITE_ env var: anything
+// prefixed VITE_ is inlined into the public browser bundle. Tokens come only
+// from login or the refresh endpoint.
 const TOKEN_STORAGE_KEY = 'agriscan.auth.token'
+const REFRESH_STORAGE_KEY = 'agriscan.auth.refresh'
 
-let authToken = null
-try {
-  authToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || null
-} catch {
-  authToken = null
-}
-
-export const hasAuthToken = () => Boolean(authToken)
-
-export const setAuthToken = (token) => {
-  authToken = token || null
+const readStored = (key) => {
   try {
-    if (token) sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
-    else sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    return sessionStorage.getItem(key) || null
   } catch {
-    // Storage unavailable (private mode etc.) — token stays in memory only.
+    return null
   }
 }
 
-export const clearAuthToken = () => setAuthToken(null)
+const writeStored = (key, value) => {
+  try {
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // Storage unavailable (private mode etc.) — tokens stay in memory only.
+  }
+}
 
-const authHeaders = () => (authToken ? { Authorization: `Bearer ${authToken}` } : {})
+let authToken = readStored(TOKEN_STORAGE_KEY)
+let refreshToken = readStored(REFRESH_STORAGE_KEY)
+
+// Incremented whenever the session is replaced or cleared. In-flight refresh
+// responses from an older session are ignored instead of resurrecting it.
+let sessionEpoch = 0
+let refreshPromise = null
+
+const notifySessionExpired = () => {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('agriscan:session-expired'))
+  }
+}
+
+export const hasAuthToken = () => Boolean(authToken || refreshToken)
+
+/** Store a freshly issued token pair (login). Replaces the whole session. */
+export const setAuthTokens = ({ accessToken, refreshToken: nextRefresh } = {}) => {
+  sessionEpoch += 1
+  refreshPromise = null
+  authToken = accessToken || null
+  writeStored(TOKEN_STORAGE_KEY, authToken)
+  if (nextRefresh !== undefined) {
+    refreshToken = nextRefresh || null
+    writeStored(REFRESH_STORAGE_KEY, refreshToken)
+  }
+}
+
+/** Drop both tokens locally. An in-flight refresh can no longer restore them. */
+export const clearAuthToken = () => {
+  sessionEpoch += 1
+  refreshPromise = null
+  authToken = null
+  refreshToken = null
+  writeStored(TOKEN_STORAGE_KEY, null)
+  writeStored(REFRESH_STORAGE_KEY, null)
+}
+
+const authHeader = (token) => (token ? { Authorization: `Bearer ${token}` } : {})
+
+/**
+ * Exchange the stored refresh token for a new access token.
+ * Single-flight: concurrent 401s share one request. Invalid refresh tokens
+ * clear the session and notify AuthContext; transient failures (network/5xx)
+ * keep the session so a later attempt can succeed.
+ */
+const refreshAccessToken = (failedToken = null) => {
+  // Another request already refreshed while this one was in flight.
+  if (authToken && failedToken !== authToken) return Promise.resolve(authToken)
+  if (!refreshToken) return Promise.resolve(null)
+  if (refreshPromise) return refreshPromise
+
+  const epoch = sessionEpoch
+  const usedRefresh = refreshToken
+
+  const promise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: usedRefresh }),
+      })
+
+      if (epoch !== sessionEpoch) return null
+
+      if (!response.ok) {
+        if ([400, 401, 403, 422].includes(response.status)) {
+          clearAuthToken()
+          notifySessionExpired()
+        }
+        return null
+      }
+
+      const body = await response.json().catch(() => null)
+      if (epoch !== sessionEpoch) return null
+
+      const nextAccess = typeof body?.access_token === 'string' ? body.access_token : null
+      if (!nextAccess) return null
+
+      authToken = nextAccess
+      writeStored(TOKEN_STORAGE_KEY, authToken)
+
+      // Rotation-ready: keep a new refresh token when the server sends one.
+      if (typeof body.refresh_token === 'string' && body.refresh_token) {
+        refreshToken = body.refresh_token
+        writeStored(REFRESH_STORAGE_KEY, refreshToken)
+      }
+      return nextAccess
+    } catch (error) {
+      console.error('Token Refresh Error:', error)
+      return null
+    } finally {
+      if (refreshPromise === promise) refreshPromise = null
+    }
+  })()
+
+  refreshPromise = promise
+  return promise
+}
+
+/**
+ * Authenticated fetch with one refresh-and-retry on 401. Never retries more
+ * than once, so an invalid session ends in a visible failure, not a loop.
+ */
+const authorizedFetch = async (url, init = {}) => {
+  const usedToken = authToken
+  const request = (token) => fetch(url, {
+    ...init,
+    headers: { ...init.headers, ...authHeader(token) },
+  })
+
+  let response = await request(usedToken)
+  if (response.status === 401 && (refreshToken || refreshPromise)) {
+    const nextToken = await refreshAccessToken(usedToken)
+    if (nextToken) response = await request(nextToken)
+  }
+  return response
+}
 
 // Per-attempt timeout: Modal cold starts can take 10–20 s, so allow ample
 // headroom while still failing visibly instead of hanging forever.
@@ -60,16 +176,28 @@ export const predictDisease = async (imageFile, { onRetry } = {}) => {
   const formData = new FormData()
   formData.append('file', imageFile)
 
-  // One automatic retry: a serverless cold start often kills the first
-  // request outright (connection reset / timeout), and the container is
-  // warm by the second attempt.
-  const attempt = () => fetch(`${API_BASE_URL}/api/v1/predict`, {
+  const post = (token) => fetch(`${API_BASE_URL}/api/v1/predict`, {
     method: 'POST',
-    headers: { ...authHeaders() },
+    headers: { ...authHeader(token) },
     body: formData,
     signal: AbortSignal.timeout(PREDICT_TIMEOUT_MS),
   })
 
+  // One 401 refresh per attempt. The cold-start retry below reuses the same
+  // logic, so a session can refresh at most once per request path.
+  const attempt = async () => {
+    const usedToken = authToken
+    let res = await post(usedToken)
+    if (res.status === 401 && (refreshToken || refreshPromise)) {
+      const nextToken = await refreshAccessToken(usedToken)
+      if (nextToken) res = await post(nextToken)
+    }
+    return res
+  }
+
+  // One automatic retry: a serverless cold start often kills the first
+  // request outright (connection reset / timeout), and the container is
+  // warm by the second attempt.
   let response
   try {
     response = await attempt()
@@ -89,11 +217,16 @@ export const predictDisease = async (imageFile, { onRetry } = {}) => {
     const body = await response.json().catch(() => null)
     const detail = typeof body?.detail === 'string' ? body.detail : `Prediction failed (HTTP ${response.status})`
     console.error('Prediction Error:', response.status, detail)
-    const error = new Error(detail)
+    const error = new Error(
+      response.status === 401
+        ? 'Your session has expired. Please sign in again.'
+        : detail
+    )
     // 415 = decodable image the plant-domain gate rejected (not a leaf).
     if (response.status === 415 && /^unsupported image/i.test(detail)) {
       error.code = 'UNSUPPORTED_IMAGE'
     }
+    if (response.status === 401) error.code = 'SESSION_EXPIRED'
     throw error
   }
 
@@ -151,13 +284,27 @@ export const loginUser = async ({ email, password }) => {
 }
 
 /**
+ * Logout: clear local tokens immediately, then best-effort revoke the refresh
+ * token chain on the server. Never blocks or throws: the UI is logged out even
+ * when the network is down, and the access token expires on its own.
+ */
+export const logoutSession = () => {
+  const token = refreshToken
+  clearAuthToken()
+  if (!token) return Promise.resolve()
+  return fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: token }),
+  }).catch(() => null)
+}
+
+/**
  * Current user profile: GET /api/v1/auth/me. Returns the body or null.
  */
 export const fetchMe = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
-      headers: { ...authHeaders() },
-    })
+    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/auth/me`)
     if (!response.ok) return null
     return await response.json()
   } catch (error) {
@@ -173,9 +320,7 @@ export const fetchMe = async () => {
 export const getPredictions = async ({ page = 1, pageSize = 20 } = {}) => {
   try {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
-    const response = await fetch(`${API_BASE_URL}/api/v1/predictions?${params}`, {
-      headers: { ...authHeaders() },
-    })
+    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions?${params}`)
 
     if (!response.ok) {
       throw new Error(`HTTP Error: ${response.status}`)
@@ -196,9 +341,7 @@ export const getPredictionById = async (predictionId) => {
   try {
     if (!predictionId) return null
 
-    const response = await fetch(`${API_BASE_URL}/api/v1/predictions/${predictionId}`, {
-      headers: { ...authHeaders() },
-    })
+    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions/${predictionId}`)
 
     if (!response.ok) {
       throw new Error(`HTTP Error: ${response.status}`)

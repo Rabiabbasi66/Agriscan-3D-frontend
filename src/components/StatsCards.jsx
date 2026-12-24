@@ -64,10 +64,10 @@ const STATS = [
     ),
   },
   {
-    label: 'Validation Accuracy',
-    value: '96.2',
-    sub: 'YOLOv8n-cls · 11,372 val images',
-    trend: '38 classes',
+    label: 'Field Accuracy',
+    value: '—',
+    sub: 'Not measured. Validation-split results are not field accuracy.',
+    trend: 'Field testing needed',
     trendUp: true,
     accent: '#a78bfa',
     icon: (
@@ -138,7 +138,7 @@ export default function StatsCards() {
         { ...STATS[0], value: real.healthScore, sub: `${real.scans} scans analysed`, trend: 'From your prediction history', trendUp: true },
         { ...STATS[1], value: String(real.diseased), sub: 'Diseased scans in history', trend: real.diseased ? 'Review in History' : 'All clear', trendUp: !real.diseased },
         { ...STATS[2], value: String(real.scans), sub: 'Total AI scans saved', trend: 'Your account', trendUp: true },
-        { ...STATS[3], value: real.avgConf, sub: 'Mean top-1 confidence', trend: 'YOLOv8n-cls', trendUp: true },
+        { ...STATS[3], label: 'Mean Top-1 Confidence', value: real.avgConf, sub: 'Average confidence on your saved scans (not accuracy)', trend: 'YOLOv8n-cls', trendUp: true },
         { ...STATS[4], value: '—', sub: 'Simulated telemetry', trend: 'Mission Control', trendUp: true },
         { ...STATS[5], value: String(real.scans), sub: 'Prediction records', trend: 'MongoDB Atlas', trendUp: true },
       ]
@@ -155,7 +155,7 @@ export default function StatsCards() {
           Field Intelligence Dashboard
         </h2>
         <p className="mt-2 text-base" style={{ color: 'var(--muted-foreground)' }}>
-          {real ? 'Live metrics computed from your saved AI scans.' : 'Values shown are demo data — sign in and run scans to see your real stats.'}
+          {real ? 'Metrics computed from your saved AI scans. Demo telemetry stays marked as demo.' : 'Values shown are demo data — sign in and run scans to see your real stats.'}
         </p>
       </div>
 

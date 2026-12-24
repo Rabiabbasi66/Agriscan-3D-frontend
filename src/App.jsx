@@ -13,10 +13,19 @@ import LoadingScreen from './components/LoadingScreen'
 import SupportedCrops from './components/SupportedCrops'
 import { AuthProvider } from './context/AuthContext'
 import { normalizePrediction } from './services/api'
+import { preloadModels } from './three/modelLoader'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
+// Start the GLB downloads during module init so they overlap React's first
+// render; modelLoader de-duplicates in-flight requests, so the scene reuses
+// these downloads instead of fetching the same models again. A failed download
+// falls back to procedural meshes, so the loading screen still completes.
+const requiredModelsPromise = Promise.resolve()
+  .then(() => preloadModels(['drone', 'corn', 'leaf']))
+  .catch(() => null)
+
+function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null }) {
   return (
     <div className="hero-wrapper" id="overview">
       {/* Ambient aurora glows behind the 3D scene */}
@@ -24,7 +33,7 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
       <div className="aurora-blob aurora-2" aria-hidden="true" />
       <div className="aurora-blob aurora-3" aria-hidden="true" />
       <div className="absolute inset-0 pt-16">
-        <ErrorBoundary>
+        <ErrorBoundary title="3D view could not load" fallbackMessage="Your browser may not support WebGL, or the graphics driver failed. The rest of the app still works." minHeight="320px">
           <FarmViewer3D
             detections={detections}
             selectedDetectionId={selectedDetectionId}
@@ -34,6 +43,9 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
             flightPattern={flightPattern}
             missionSpeed={missionSpeed}
             missionRunning={missionRunning}
+            missionAltitude={missionAltitude}
+            missionCaptureInterval={missionCaptureInterval}
+            onSceneReady={onSceneReady}
           />
         </ErrorBoundary>
       </div>
@@ -98,8 +110,8 @@ function TechBanner() {
     { label: 'WebGL', value: 'Active' },
     { label: 'Backend API', value: 'FastAPI' },
     { label: 'Frontend', value: 'React 18' },
-    { label: 'Latency', value: '≈ 80 ms / img (CPU)' },
-    { label: 'Validation Accuracy', value: '96.2%' },
+    { label: 'Model Input', value: '224 px · YOLOv8n-cls' },
+    { label: 'Field Accuracy', value: 'Not measured' },
     { label: 'Telemetry', value: 'Nadir Pinhole' },
   ]
 
@@ -170,6 +182,8 @@ function Footer() {
 export default function App() {
   const [loading, setLoading] = useState(true)
   const [loadProgress, setLoadProgress] = useState(15)
+  const [modelsReady, setModelsReady] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
   const [aiDetections, setAiDetections] = useState(null)
   const [selectedDetectionId, setSelectedDetectionId] = useState(null)
   // Scroll progress is pushed straight to the DOM/CSS var and the 3D
@@ -177,7 +191,7 @@ export default function App() {
   // every scroll event.
   const scrollProgressRef = useRef(0)
   const sceneControllerRef = useRef(null)
-  const [missionConfig, setMissionConfig] = useState({ speed: 4, pattern: 'lissajous', running: true })
+  const [missionConfig, setMissionConfig] = useState({ speed: 4, pattern: 'lissajous', running: true, altitude: 10, captureInterval: 5 })
   const handleMissionConfigChange = useCallback(
     (c) => setMissionConfig(prev => ({ ...prev, ...c })),
     []
@@ -186,6 +200,12 @@ export default function App() {
     (r) => setMissionConfig(prev => ({ ...prev, running: r })),
     []
   )
+  // Called by FarmViewer3D once the WebGL scene has initialised (ok) or failed
+  // to start (error). Either way the loading screen can finish.
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true)
+    setLoadProgress(p => Math.max(p, 85))
+  }, [])
   const sectionsRef = React.useRef(null)
 
   // Initialize GSAP ScrollTrigger
@@ -225,7 +245,7 @@ export default function App() {
     let active = null
     const onMove = (e) => {
       const card = e.target.closest?.('.agri-card') || null
-      if (card === active) {
+      if (card && card === active) {
         const r = card.getBoundingClientRect()
         card.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`)
         card.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`)
@@ -257,22 +277,30 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
+  // Loading milestones come from real work: GLB downloads, then WebGL scene
+  // init. The loader never reaches 100% before both are settled.
   useEffect(() => {
-    // Smooth progress simulation while GLB models and 3D scenes initialize
-    let current = 15
-    const interval = setInterval(() => {
-      current += Math.random() * 22 + 8
-      if (current >= 100) {
-        current = 100
-        setLoadProgress(100)
-        clearInterval(interval)
-        setTimeout(() => setLoading(false), 450)
-      } else {
-        setLoadProgress(Math.min(99, Math.round(current)))
-      }
-    }, 180)
-    return () => clearInterval(interval)
+    let cancelled = false
+    requiredModelsPromise.then(() => {
+      if (cancelled) return
+      setModelsReady(true)
+      setLoadProgress(p => Math.max(p, 60))
+    })
+    return () => { cancelled = true }
   }, [])
+
+  // Safety fallback so a scene that cannot start never leaves the loader up.
+  useEffect(() => {
+    const id = setTimeout(() => setSceneReady(true), 8000)
+    return () => clearTimeout(id)
+  }, [])
+
+  useEffect(() => {
+    if (!modelsReady || !sceneReady) return undefined
+    setLoadProgress(100)
+    const id = setTimeout(() => setLoading(false), 350)
+    return () => clearTimeout(id)
+  }, [modelsReady, sceneReady])
 
   const handleScanComplete = (rawResult) => {
     setAiDetections(rawResult ? normalizePrediction(rawResult) : null)
@@ -286,8 +314,10 @@ export default function App() {
     <AuthProvider>
       <div style={{ background: 'var(--background)', minHeight: '100vh', transition: 'background-color 0.3s ease' }}>
         <LoadingScreen visible={loading} progress={loadProgress} />
+        <a href="#main-content" className="skip-link">Skip to main content</a>
         <Navbar />
 
+        <main id="main-content">
         <HeroSection
           detections={aiDetections}
           selectedDetectionId={selectedDetectionId}
@@ -297,69 +327,79 @@ export default function App() {
           flightPattern={missionConfig.pattern}
           missionSpeed={missionConfig.speed}
           missionRunning={missionConfig.running}
+          missionAltitude={missionConfig.altitude}
+          missionCaptureInterval={missionConfig.captureInterval}
+          onSceneReady={handleSceneReady}
         />
 
         {/* Scroll-reveal sections */}
         <div ref={sectionsRef}>
           <section className="page-section">
             <div className="container-center">
-              <TechBanner />
+              <ErrorBoundary><TechBanner /></ErrorBoundary>
             </div>
           </section>
 
           <section className="page-section">
             <div className="container-center">
-              <StatsCards />
+              <ErrorBoundary><StatsCards /></ErrorBoundary>
             </div>
           </section>
 
           <section className="page-section">
             <div className="container-center">
-              <ScanDashboard
-                onConfigChange={handleMissionConfigChange}
-                onRunningChange={handleMissionRunningChange}
-              />
+              <ErrorBoundary>
+                <ScanDashboard
+                  onConfigChange={handleMissionConfigChange}
+                  onRunningChange={handleMissionRunningChange}
+                />
+              </ErrorBoundary>
             </div>
           </section>
 
           <section id="image-scanner" className="page-section">
             <div className="container-center">
-              <ImageScanner
-                onScanComplete={handleScanComplete}
-                onDetectionSelect={setSelectedDetectionId}
-                selectedDetectionId={selectedDetectionId}
-              />
+              <ErrorBoundary>
+                <ImageScanner
+                  onScanComplete={handleScanComplete}
+                  onDetectionSelect={setSelectedDetectionId}
+                  selectedDetectionId={selectedDetectionId}
+                />
+              </ErrorBoundary>
             </div>
           </section>
 
           <section id="prediction-history" className="page-section">
             <div className="container-center">
-              <PredictionHistory />
+              <ErrorBoundary><PredictionHistory /></ErrorBoundary>
             </div>
           </section>
 
           <section id="analytics" className="page-section">
             <div className="container-center">
-              <FieldAnalytics onDetectionSelect={setSelectedDetectionId} />
+              <ErrorBoundary><FieldAnalytics onDetectionSelect={setSelectedDetectionId} /></ErrorBoundary>
             </div>
           </section>
 
           <section className="page-section">
             <div className="container-center">
-              <FieldHealthMap />
+              <ErrorBoundary><FieldHealthMap /></ErrorBoundary>
             </div>
           </section>
 
-          <SupportedCrops />
+          <ErrorBoundary><SupportedCrops /></ErrorBoundary>
 
           <section id="team" className="page-section">
             <div className="container-center">
-              <Suspense fallback={<div className="agri-card p-8 text-center" style={{ color: 'var(--muted-foreground)', fontFamily: 'monospace', fontSize: '12px' }}>LOADING TEAM…</div>}>
-                <TeamSection />
-              </Suspense>
+              <ErrorBoundary>
+                <Suspense fallback={<div className="agri-card p-8 text-center" style={{ color: 'var(--muted-foreground)', fontFamily: 'monospace', fontSize: '12px' }}>LOADING TEAM…</div>}>
+                  <TeamSection />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           </section>
         </div>
+        </main>
 
         <Footer />
       </div>

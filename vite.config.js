@@ -5,7 +5,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
-    host: '0.0.0.0',
+    // Localhost only: a network-exposed dev server can be reached by other
+    // devices and has had remote-code-execution advisories in Vite.
+    host: '127.0.0.1',
     // The repo root also contains the Python backend (~39k files in
     // backend/venv plus ~54k dataset images). Watching all of it stalls the
     // dev server: chokidar crawls the tree on startup and keeps the Node event
@@ -22,11 +24,14 @@ export default defineConfig({
     },
   },
   build: {
-    rollupOptions: {
+    // Vite 8 uses Rolldown. The old Rollup manualChunks object is gone.
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'three-vendor': ['three'],
-          'react-vendor': ['react', 'react-dom'],
+        codeSplitting: {
+          groups: [
+            { name: 'three-vendor', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+          ],
         },
       },
     },

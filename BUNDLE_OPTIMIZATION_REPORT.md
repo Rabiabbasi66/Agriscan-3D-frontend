@@ -127,7 +127,7 @@ build: {
 - [x] All UI layout unchanged
 - [x] All styling preserved
 - [x] All animations preserved
-- [x] WebGPU functionality preserved
+- [x] WebGL rendering preserved (WebGPU is not implemented)
 - [x] Drone simulation preserved
 - [x] AI detection preserved
 - [x] API integrations preserved

@@ -100,6 +100,9 @@ node_modules/
 dist/
 .freebuff/
 
+# Windows reserved filename created by an accidental redirect
+/NUL
+
 
 # =====================
 # Backend (explicit ignores: secrets / local / generated only)

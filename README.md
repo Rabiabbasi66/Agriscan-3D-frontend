@@ -135,7 +135,7 @@ flowchart TB
 | Task | **Single-image classification** — top-1 class + probability |
 | Classes | **38 crop/disease classes** from the PlantVillage label space (e.g. `Tomato___Early_blight`, `Corn_(maize)___healthy`) |
 | Training | `train_model.py` in the backend repo; dataset scripts pull the PlantVillage dataset |
-| Validation | **96.2% top-1 accuracy** on **11,372 validation images** (38 classes), measured on the held-out split |
+| Validation | **Field accuracy is not measured.** Earlier validation-split figures are not field accuracy, and the local validation folder (11,372 files) includes 496 PlantDoc field images added for a planned retrain; stored evaluation evidence is incomplete. Treat all validation numbers as provisional until a clean, reproducible evaluation is run. |
 | Output fields | `disease`, `crop`, `confidence` (0–100), `is_healthy`, `class_name`, `class_index` |
 | Thresholds | `YOLO_CONFIDENCE_THRESHOLD` (default `0.40`) in backend `config.py`; inference runs at `imgsz=224` (the model's trained input size) |
 
@@ -309,10 +309,13 @@ Paginated, newest first, and **owner-scoped server-side** — a user can only ev
 ```
 POST {VITE_API_BASE_URL}/api/v1/auth/register
 POST {VITE_API_BASE_URL}/api/v1/auth/login
+POST {VITE_API_BASE_URL}/api/v1/auth/refresh-token
+POST {VITE_API_BASE_URL}/api/v1/auth/logout
+POST {VITE_API_BASE_URL}/api/v1/auth/change-password
 GET  {VITE_API_BASE_URL}/api/v1/auth/me
 ```
 
-Login returns a JWT access token (`TokenResponse`); the frontend attaches it as a Bearer token and stores it in `sessionStorage` for the tab session only. `401` responses (expired/invalid token) clear the local session and return the UI to signed-out state — anonymous scanning keeps working.
+Login returns a short-lived JWT access token and a rotating refresh token. The frontend stores both in `sessionStorage` for the tab session only, retries one time on `401` after refreshing, and revokes the session on logout. A password change invalidates all old tokens. Invalid or expired sessions clear the local session and return the UI to signed-out state — anonymous scanning keeps working.
 
 ---
 
@@ -354,7 +357,6 @@ VITE_API_BASE_URL=http://localhost:8000
 | Variable | Purpose | Default when unset |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | FastAPI backend base URL (auth, predict, history, analytics) | `http://localhost:8000` in dev; **required** in production builds (build fails loudly without it) |
-| `VITE_AUTH_TOKEN` | Optional static Bearer token fallback for environments without the login UI | none |
 
 > Vite inlines `VITE_*` variables **at build time** — after changing them, restart the dev server or redeploy.
 
@@ -408,10 +410,10 @@ Note: the rate limiter is **single-worker only** — run one uvicorn worker, or 
 
 ```bash
 docker build -t agriscan-backend .
-docker run -p 8080:8080 --env-file .env -e PORT=8080 agriscan-backend
+docker run -p 8000:8000 --env-file .env -e PORT=8000 agriscan-backend
 ```
 
-The image is production-oriented: Python 3.11 slim base, **CPU-only PyTorch** (installed from the official CPU wheel index, avoiding the multi-GB CUDA stack), and a `CMD` that honours `$PORT` with `8000` as the local fallback (`uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`). All secrets are injected via environment variables — none are hardcoded or baked into the image. For the full local stack use `docker compose up` (add `--profile monitoring` for Flower; the `flower` service is optional and its package is not in `requirements.txt`).
+The image is production-oriented: Python 3.11 slim base, **CPU-only PyTorch** (installed from the official CPU wheel index, avoiding the multi-GB CUDA stack), and a `CMD` that honours `$PORT` with `7860` as the container default for Hugging Face Spaces (`uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}`). All secrets are injected via environment variables — none are hardcoded or baked into the image. For the full local stack use `docker compose up` (add `--profile monitoring` for Flower; the `flower` service is optional and its package is not in `requirements.txt`).
 
 The API then serves at `http://localhost:8000` (docs at `/docs`); set the frontend's `VITE_API_BASE_URL=http://localhost:8000` for local development.
 
@@ -419,7 +421,7 @@ The API then serves at `http://localhost:8000` (docs at `/docs`); set the fronte
 
 ## 🔐 Environment Variables & Security
 
-- **Frontend (public, build-time):** `VITE_API_BASE_URL`, and optional `VITE_AUTH_TOKEN`. Anything prefixed `VITE_` is embedded in the shipped JavaScript bundle — never put secrets behind that prefix. There is intentionally **no** `VITE_API_KEY`/`VITE_API_URL`: all inference goes through the FastAPI backend.
+- **Frontend (public, build-time):** `VITE_API_BASE_URL`. Anything prefixed `VITE_` is embedded in the shipped JavaScript bundle — never put secrets behind that prefix. There is intentionally **no** `VITE_API_KEY`/`VITE_AUTH_TOKEN`/`VITE_API_URL`: all inference goes through the FastAPI backend.
 - **Backend (private, runtime):** `MONGODB_URI`, `MONGODB_DB_NAME`, `JWT_SECRET_KEY`, `ALLOWED_ORIGINS`, `CORS_ORIGIN_REGEX`, `MAX_UPLOAD_SIZE`, `YOLO_CONFIDENCE_THRESHOLD`, and optional integration keys. These are supplied through environment variables / container secrets and are **never** hardcoded in source.
 - `.env`, `.env.local`, and `backend/.env` are **gitignored**; only placeholder-only `.env.example` files are tracked.
 - Passwords are bcrypt-hashed; JWTs are signed with a configuration-provided secret and expire; prediction ownership is derived from the **verified JWT subject**, never from a client-supplied user ID.
@@ -436,20 +438,20 @@ cd agriscan-backend
 pytest -q
 ```
 
-**Frontend** — validation is currently via the production build (`npm run build`) and manual verification of the scan → report → 3D marker flow.
+**Frontend** — zero-dependency API tests plus the production build:
+
+```bash
+npm test
+npm run build
+```
+
+Then verify the scan → report → 3D marker flow manually.
 
 ---
 
 ## 📸 Screenshots / Demo
 
-> Screenshots are not yet committed to this repository. Planned additions:
->
-> - 3D farm with virtual drone and HUD
-> - Image scanner with scan report (HEALTHY/DISEASED results)
-> - AI disease markers mapped in the 3D field
-> - Prediction history and field analytics (signed in)
-
-Meanwhile, the live application is the best demo: **[https://agriscan-3d.vercel.app](https://agriscan-3d.vercel.app/)**
+Current captures are stored in `screenshots/` (`final-scene.png`, `final-drone-zoom.png`, `prod-hero.png`). The live application is the best demo: **[https://agriscan-3d.vercel.app](https://agriscan-3d.vercel.app/)**
 
 ---
 
@@ -458,7 +460,7 @@ Meanwhile, the live application is the best demo: **[https://agriscan-3d.vercel.
 | Component | Platform | Status |
 | --- | --- | --- |
 | Frontend (this repo) | **Vercel** | ✅ Live — [https://agriscan-3d.vercel.app](https://agriscan-3d.vercel.app/) |
-| FastAPI backend + YOLOv8 | Docker image or **Modal** (`modal_app.py`) | Container build and runtime verified; public deployment pending |
+| FastAPI backend + YOLOv8 | Docker image or **Modal** (`modal_app.py`) | Container build and runtime verified; see the backend README for current deployment details |
 
 The frontend is deployed by connecting this repository to Vercel (`npm run build`, output `dist/`, framework Vite). Set `VITE_API_BASE_URL` as a Vercel environment variable, and **redeploy** after changing it (Vite inlines it at build time). The backend's CORS is configuration-driven (`ALLOWED_ORIGINS` + optional `CORS_ORIGIN_REGEX`), so the Vercel domain can be allowed without code changes.
 

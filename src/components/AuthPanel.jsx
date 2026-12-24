@@ -83,6 +83,7 @@ export default function AuthPanel() {
       <div className="flex items-center gap-2 mb-3">
         <button
           type="button"
+          aria-pressed={mode === 'login'}
           onClick={() => { setMode('login'); setError(''); }}
           className="px-3 py-1.5 rounded text-xs font-600"
           style={{
@@ -96,6 +97,7 @@ export default function AuthPanel() {
         </button>
         <button
           type="button"
+          aria-pressed={mode === 'register'}
           onClick={() => { setMode('register'); setError(''); }}
           className="px-3 py-1.5 rounded text-xs font-600"
           style={{
@@ -114,6 +116,7 @@ export default function AuthPanel() {
           <>
             <input
               type="text"
+              aria-label="Full name"
               placeholder="Full name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -123,6 +126,7 @@ export default function AuthPanel() {
             />
             <input
               type="tel"
+              aria-label="Phone number (optional)"
               placeholder="Phone (optional, e.g. +1234567890)"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -132,6 +136,7 @@ export default function AuthPanel() {
         )}
         <input
           type="email"
+          aria-label="Email address"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -141,6 +146,7 @@ export default function AuthPanel() {
         />
         <input
           type="password"
+          aria-label={mode === 'register' ? 'New password' : 'Password'}
           placeholder={mode === 'register' ? 'Password (Aa1! — 8+ chars)' : 'Password'}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -152,7 +158,7 @@ export default function AuthPanel() {
       </div>
 
       {error && (
-        <p className="text-sm mt-2" style={{ color: 'var(--neon-orange)' }}>{error}</p>
+        <p className="text-sm mt-2" role="alert" style={{ color: 'var(--neon-orange)' }}>{error}</p>
       )}
 
       <button

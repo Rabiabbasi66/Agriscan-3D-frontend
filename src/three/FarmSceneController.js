@@ -44,6 +44,10 @@ export default class FarmSceneController {
     // retain dynamic range and specular highlights without clipping.
     this.renderer.shadowMap.enabled = !this.lowQuality
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // Shadows move slowly at most (4 Hz lighting tick below); don't re-render
+    // the shadow map on every animation frame.
+    this.renderer.shadowMap.autoUpdate = false
+    this.renderer.shadowMap.needsUpdate = true
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.2
     container.appendChild(this.renderer.domElement)
@@ -57,6 +61,10 @@ export default class FarmSceneController {
     this.rimLight = rimLight
     this.hemiLight = hemiLight
     this.ambientLight = ambientLight
+
+    // Smaller shadow map on phones; low-power mode disables shadows entirely.
+    const shadowSize = isMobile ? 1024 : 2048
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize)
 
     // High-fidelity procedural reflection environment for realistic PBR response
     this.envMap = createEnvironment(this.renderer)
@@ -159,6 +167,8 @@ export default class FarmSceneController {
     this.scanning = true
     this.droneSpeed = 0.004
     this.flightPattern = 'lissajous'
+    this.altitude = 10
+    this.captureInterval = 5
     this.missionTime = 0
     this.captures = 0
     this._captureTimer = 0
@@ -181,9 +191,13 @@ export default class FarmSceneController {
     /** Raycaster reused for marker picking (no per-click allocation). */
     this._raycaster = new THREE.Raycaster()
 
-    /** Scratch vectors for the per-frame drone path target. */
+    /** Scratch vectors for the per-frame drone path target (no frame allocations). */
     this._droneTarget = new THREE.Vector3()
     this._lookAheadTarget = new THREE.Vector3()
+    this._flightDir = new THREE.Vector3()
+    this._fpvDir = new THREE.Vector3()
+    this._toHome = new THREE.Vector3()
+    this._frameIndex = 0
 
     // Drag detection so orbit/zoom interactions do not trigger marker click events
     this._isDragging = false
@@ -202,6 +216,26 @@ export default class FarmSceneController {
 
     this.renderer.domElement.addEventListener('pointerdown', this._onPointerDown)
     this.renderer.domElement.addEventListener('pointermove', this._onPointerMove)
+
+    // WebGL context loss: stop the loop cleanly, then resume when the browser
+    // restores the context (common after GPU reset or tab sleep).
+    this._contextLost = false
+    this._onContextLost = (event) => {
+      event.preventDefault()
+      this._contextLost = true
+      if (this._rafId !== null) {
+        cancelAnimationFrame(this._rafId)
+        this._rafId = null
+      }
+    }
+    this._onContextRestored = () => {
+      this._contextLost = false
+      this._lastFrameTime = null
+      this.renderer.shadowMap.needsUpdate = true
+      this._startLoop()
+    }
+    this.renderer.domElement.addEventListener('webglcontextlost', this._onContextLost, false)
+    this.renderer.domElement.addEventListener('webglcontextrestored', this._onContextRestored, false)
 
     this._animate = this._animate.bind(this)
     this._onResize = this._onResize.bind(this)
@@ -232,6 +266,10 @@ export default class FarmSceneController {
 
   /** Start or restart the animation frame loop. @private */
   _startLoop() {
+    if (this._disposed || this._contextLost || !this._visible) {
+      this._rafId = null
+      return
+    }
     if (this._rafId !== null) cancelAnimationFrame(this._rafId)
     this._rafId = requestAnimationFrame(this._animate)
   }
@@ -301,6 +339,32 @@ export default class FarmSceneController {
     this.droneSpeed = value
   }
 
+  /** Update the target flight altitude in metres (5–30 m, matches UI). */
+  setAltitude(value) {
+    const next = Math.min(30, Math.max(5, Number(value) || 0))
+    if (next === this.altitude) return
+    this.altitude = next
+    // Preview line is flat, but the pattern sampler still needs the new value
+    // for the target altitude; rebuild keeps the helper signature consistent.
+    this._refreshPlannedPath()
+  }
+
+  /** Seconds between simulated captures on the mission clock (1–15 s). */
+  setCaptureInterval(value) {
+    const next = Math.min(15, Math.max(1, Number(value) || 0))
+    if (Number.isFinite(next)) this.captureInterval = next
+  }
+
+  /** Replace the ground preview line for the active pattern. */
+  _refreshPlannedPath() {
+    if (!this._plannedPath) return
+    this.scene.remove(this._plannedPath)
+    this._plannedPath.geometry.dispose()
+    this._plannedPath.material.dispose()
+    this._plannedPath = this._buildPlannedPath()
+    this.scene.add(this._plannedPath)
+  }
+
   /**
    * Manual quality override: 'auto' re-enables detection, true forces
    * low-power (pixelRatio 1, no shadows), false forces full quality.
@@ -335,11 +399,7 @@ export default class FarmSceneController {
     this._coverage.cells.clear()
     this._captureLog.length = 0
     // Rebuild the planned-path overlay for the new pattern.
-    this.scene.remove(this._plannedPath)
-    this._plannedPath.geometry.dispose()
-    this._plannedPath.material.dispose()
-    this._plannedPath = this._buildPlannedPath()
-    this.scene.add(this._plannedPath)
+    this._refreshPlannedPath()
   }
 
   /** Honour prefers-reduced-motion: kills sway, pulses and wind drift. */
@@ -377,7 +437,7 @@ export default class FarmSceneController {
     const v = new THREE.Vector3()
     const period = Math.PI * 2
     for (let i = 0; i <= N; i++) {
-      getDronePositionForPattern((i / N) * period, v, this.flightPattern)
+      getDronePositionForPattern((i / N) * period, v, this.flightPattern, this.altitude)
       // Flatten to a ground-level preview line (y = 0.15 clears the terrain).
       pts.push(new THREE.Vector3(v.x, 0.15, v.z))
     }
@@ -499,11 +559,11 @@ export default class FarmSceneController {
 
     if (this.scanning && !this._rtkActive && !this._rtkLanded) {
       this.tDrone += this.droneSpeed * dtFactor
-      // Simulated mission clock: 1 capture every 5 s of flight.
+      // Simulated mission clock: one capture every captureInterval seconds.
       const dtSec = dtMs / 1000
       this.missionTime += dtSec
       this._captureTimer += dtSec
-      if (this._captureTimer >= 5) {
+      if (this._captureTimer >= this.captureInterval) {
         this._captureTimer = 0
         this.captures += 1
         this._captureFlash = 1 // shutter flash on each simulated capture
@@ -540,7 +600,7 @@ export default class FarmSceneController {
     }
 
     // Current target position along patrol curve
-    this._droneTarget = getDronePositionForPattern(this.tDrone, this._droneTarget, this.flightPattern)
+    this._droneTarget = getDronePositionForPattern(this.tDrone, this._droneTarget, this.flightPattern, this.altitude)
 
     if (this._rtkLanded) {
       // Hold position on the ground after landing.
@@ -561,18 +621,18 @@ export default class FarmSceneController {
     let nextTarget
     if (this._rtkActive) {
       // Aim the nose toward the home point during return.
-      const toHome = this._droneTarget.clone().sub(this.droneGroup.position)
+      const toHome = this._toHome.subVectors(this._droneTarget, this.droneGroup.position)
       if (toHome.lengthSq() > 1e-6) {
         nextTarget = this._lookAheadTarget.copy(this.droneGroup.position)
           .addScaledVector(toHome.normalize(), 10)
       } else {
-        nextTarget = getDronePositionForPattern(this.tDrone + 0.05, this._lookAheadTarget, this.flightPattern)
+        nextTarget = getDronePositionForPattern(this.tDrone + 0.05, this._lookAheadTarget, this.flightPattern, this.altitude)
       }
     } else {
       const lookAheadT = this.tDrone + (this.scanning ? 0.05 : 0.001)
-      nextTarget = getDronePositionForPattern(lookAheadT, this._lookAheadTarget, this.flightPattern)
+      nextTarget = getDronePositionForPattern(lookAheadT, this._lookAheadTarget, this.flightPattern, this.altitude)
     }
-    const flightDir = nextTarget.clone().sub(this._droneTarget)
+    const flightDir = this._flightDir.subVectors(nextTarget, this._droneTarget)
 
     // Smooth position interpolation with organic hover breathing and scroll choreography
     this._smoothScrollProgress = THREE.MathUtils.lerp(this._smoothScrollProgress, this.scrollProgress, 0.08 * dtFactor)
@@ -675,21 +735,25 @@ export default class FarmSceneController {
   }
 
   /** Camera tracking, disease pulses, simulated time-of-day. @private */
-  _updateCameraAndEffects(dtMs = 16.67) {
+  _updateCameraAndEffects(dtMs = 16.67, updateLighting = true) {
     const dtFactor = dtMs / 16.6667
     this.pulseT += 0.04 * dtFactor
 
     // Simulated time-of-day: sun orbits once per ~4 min, driving light
     // intensity/colour. Cosmetic only — no real clock is implied.
     this._dayT = (this._dayT + dtMs / 240000) % 1
-    const a = this._dayT * Math.PI * 2
-    const elev = Math.sin(a)
-    const daylight = THREE.MathUtils.clamp(elev * 1.4 + 0.4, 0.06, 1)
-    this.sun.position.set(Math.cos(a) * 60, Math.max(6, elev * 55 + 18), 30)
-    this.sun.intensity = 0.35 + daylight * 2.5
-    this.sun.color.setHSL(0.09 + daylight * 0.04, 0.55 - daylight * 0.25, 0.55 + daylight * 0.15)
-    this.hemiLight.intensity = 0.22 + daylight * 0.55
-    this.ambientLight.intensity = 0.12 + daylight * 0.3
+    if (updateLighting) {
+      const a = this._dayT * Math.PI * 2
+      const elev = Math.sin(a)
+      const daylight = THREE.MathUtils.clamp(elev * 1.4 + 0.4, 0.06, 1)
+      this.sun.position.set(Math.cos(a) * 60, Math.max(6, elev * 55 + 18), 30)
+      this.sun.intensity = 0.35 + daylight * 2.5
+      this.sun.color.setHSL(0.09 + daylight * 0.04, 0.55 - daylight * 0.25, 0.55 + daylight * 0.15)
+      this.hemiLight.intensity = 0.22 + daylight * 0.55
+      this.ambientLight.intensity = 0.12 + daylight * 0.3
+      // Refresh the on-demand shadow map when the sun moves.
+      this.renderer.shadowMap.needsUpdate = true
+    }
 
     // Animate demo disease zones (skipped for reduced-motion users)
     if (!this._reducedMotion) {
@@ -721,7 +785,7 @@ export default class FarmSceneController {
     // direction (derived from the same look-ahead used for banking).
     if (this.cameraMode === 'fpv') {
       const p = this.droneGroup.position
-      const dir = this._lookAheadTarget.clone().sub(p)
+      const dir = this._fpvDir.subVectors(this._lookAheadTarget, p)
       if (dir.lengthSq() > 1e-6) dir.normalize()
       this.camera.position.set(p.x - dir.x * 3, p.y + 1.4, p.z - dir.z * 3)
       this.camera.lookAt(p.x + dir.x * 30, p.y - 3, p.z + dir.z * 30)
@@ -732,7 +796,7 @@ export default class FarmSceneController {
 
   /** Render loop. @private */
   _animate() {
-    if (this._disposed) return
+    if (this._disposed || this._contextLost) return
 
     // Off-screen: stop loop to save CPU & GPU completely
     if (!this._visible) {
@@ -755,7 +819,10 @@ export default class FarmSceneController {
     }
 
     this._updateDrone(dtMs)
-    this._updateCameraAndEffects(dtMs)
+    // Lighting/shadow refresh at 15 Hz (every 4th frame) keeps the slow sun
+    // cycle smooth while cutting shadow-map GPU work by 75%.
+    const updateLighting = (this._frameIndex++ % 4) === 0
+    this._updateCameraAndEffects(dtMs, updateLighting)
 
     if (this.onBeforeRender) this.onBeforeRender(this)
 
@@ -780,8 +847,11 @@ export default class FarmSceneController {
       this.camera.updateProjectionMatrix()
 
       const isMobile = W < 768
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2))
+      this._isMobile = isMobile
+      // Keep low-power pixel ratio (1) after a resize instead of forcing 1.5-2.
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowQuality ? 1 : isMobile ? 1.5 : 2))
       this.renderer.setSize(W, H)
+      this.renderer.shadowMap.needsUpdate = true
       this._resizePending = false
     })
   }
@@ -804,6 +874,8 @@ export default class FarmSceneController {
 
     this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown)
     this.renderer.domElement.removeEventListener('pointermove', this._onPointerMove)
+    this.renderer.domElement.removeEventListener('webglcontextlost', this._onContextLost, false)
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this._onContextRestored, false)
 
     if (this.controls) {
       this.controls.dispose()

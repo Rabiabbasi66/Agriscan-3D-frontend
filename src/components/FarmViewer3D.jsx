@@ -14,7 +14,7 @@ const formatPosition = (p) => `x ${p.x.toFixed(1)} · z ${p.z.toFixed(1)}`
  * `detections` (normalised AI scan results) become 3D markers; without them the
  * demo disease zones remain as the fallback visualisation.
  */
-export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null }) {
+export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null }) {
   const mountRef = useRef(null)
   const controllerRef = useRef(null)
   const [scanning, setScanning] = useState(true)
@@ -31,8 +31,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   // Latest controller-bound props, kept in a ref so the deferred scene init
   // can apply them even if the prop-sync effects already ran (no-op) before
   // the controller existed.
-  const pendingPropsRef = useRef({ scanning: true, droneSpeed: 0.004, scrollProgress: 0, flightPattern: 'lissajous', detections: null })
-  pendingPropsRef.current = { scanning, droneSpeed, scrollProgress: scrollProgressRef?.current ?? 0, flightPattern, detections }
+  const pendingPropsRef = useRef({ scanning: true, droneSpeed: 0.004, scrollProgress: 0, flightPattern: 'lissajous', detections: null, altitude: 10, captureInterval: 5 })
+  pendingPropsRef.current = { scanning, droneSpeed, scrollProgress: scrollProgressRef?.current ?? 0, flightPattern, detections, altitude: missionAltitude ?? 10, captureInterval: missionCaptureInterval ?? 5 }
 
   // Computed once per detections change: the HUD reads it in several places and
   // re-renders on every mission tick.
@@ -40,6 +40,10 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
     () => (detections || []).filter(d => d.severity !== 'healthy').length,
     [detections],
   )
+
+  // Stable getter so Minimap's effect (and animation loop) is not torn down
+  // every time this component re-renders on a mission tick.
+  const getDronePosition = useCallback(() => controllerRef.current?.getDroneLivePosition(), [])
 
   // Click-to-inspect: raycast to the ground, snap to the nearest AI marker.
   const handleCanvasClick = useCallback((event) => {
@@ -109,6 +113,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       } catch (err) {
         console.error('WebGL scene failed to initialise:', err)
         setWebglError(true)
+        onSceneReady?.({ ok: false })
         return
       }
       controllerRef.current = controller
@@ -118,6 +123,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       const p = pendingPropsRef.current
       controller.setScanning(p.scanning)
       controller.setDroneSpeed(p.droneSpeed)
+      controller.setAltitude?.(p.altitude)
+      controller.setCaptureInterval?.(p.captureInterval)
       controller.setScrollProgress(p.scrollProgress)
       controller.setFlightPattern?.(p.flightPattern)
       if (missionSpeed != null) controller.setDroneSpeed(missionSpeed * 0.001)
@@ -127,6 +134,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       }
 
       controller.container.addEventListener('click', handleCanvasClick)
+      onSceneReady?.({ ok: true })
     }
     // requestIdleCallback where available; short timeout keeps the scene
     // appearing promptly even on busy main threads.
@@ -167,6 +175,14 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   }, [missionSpeed])
 
   useEffect(() => {
+    if (missionAltitude != null) controllerRef.current?.setAltitude?.(missionAltitude)
+  }, [missionAltitude])
+
+  useEffect(() => {
+    if (missionCaptureInterval != null) controllerRef.current?.setCaptureInterval?.(missionCaptureInterval)
+  }, [missionCaptureInterval])
+
+  useEffect(() => {
     if (missionRunning != null) setScanning(missionRunning)
   }, [missionRunning])
 
@@ -188,11 +204,18 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
   // HUD-only mission sampling at 4 Hz, never a scene rebuild. ALT renders to
   // one decimal place, so a tick that would not change that text (paused, or a
   // sub-0.05 m change) returns the previous state and React skips the render.
+  const lastCoverageRef = useRef(-1)
   useEffect(() => {
     const id = setInterval(() => {
       const controller = controllerRef.current
       if (!controller) return
       const next = controller.getMissionState()
+      // Share real surveyed coverage with Mission Control (throttled to actual
+      // changes so the dashboard does not re-render on every tick).
+      if (next.coverage !== lastCoverageRef.current) {
+        lastCoverageRef.current = next.coverage
+        window.dispatchEvent(new CustomEvent('agriscan:mission-update', { detail: { coverage: next.coverage } }))
+      }
       setMission(prev => (
         prev
         && prev.scanning === next.scanning
@@ -363,6 +386,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
               border: `1px solid ${cameraMode !== 'overview' ? 'var(--primary)' : 'transparent'}`,
             }}
             title="Cycle camera: field orbit → chase drone → drone camera → top-down map"
+            aria-label={`Camera view: ${cameraModeLabel}. Click to cycle view.`}
           >
             <span className="hidden sm:inline">{cameraModeIcon} {cameraModeLabel}</span>
             <span className="sm:hidden">{cameraModeIcon}</span>
@@ -377,6 +401,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
             className="px-1.5 py-1 md:px-2 text-xs font-mono rounded border border-transparent hover:border-green-500/30 transition-colors"
             style={{ color: 'var(--muted-foreground)' }}
             title="Reset camera angle to default overview"
+            aria-label="Reset camera to default overview"
           >
             <span className="hidden sm:inline">↺ RESET</span>
             <span className="sm:hidden">↺</span>
@@ -392,6 +417,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
               border: `1px solid ${autoRotate ? 'var(--primary)' : 'transparent'}`,
             }}
             title="Toggle subtle cinematic auto-rotation"
+            aria-label="Toggle auto rotation"
+            aria-pressed={autoRotate}
           >
             <span className="hidden sm:inline">↻ AUTO</span>
             <span className="sm:hidden">↻</span>
@@ -406,9 +433,9 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
         </span>
       </div>
 
-      {/* Capture log: last simulated captures with virtual position/altitude */}
+      {/* Capture log: last simulated captures with virtual position/altitude. Kept on the right side under the camera bar so it never covers the hero buttons. */}
       {mission && mission.captureLog && mission.captureLog.length > 0 && (
-        <div className="absolute bottom-32 left-2 md:bottom-36 md:left-4 glass-panel px-2.5 py-2 z-10 hidden md:block" style={{ width: '190px', overflow: 'hidden' }}>
+        <div className="absolute top-24 right-2 md:right-4 glass-panel px-2.5 py-2 z-10 hidden md:block pointer-events-none select-none" style={{ width: '190px', overflow: 'hidden' }}>
           <div style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', marginBottom: 4, whiteSpace: 'nowrap' }}>
             CAPTURE LOG · SIM
           </div>
@@ -433,13 +460,14 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
 
       {/* Bottom Right: mission minimap (above speed controls) */}
       <div className="absolute bottom-16 right-2 md:bottom-20 md:right-4 z-10 hidden sm:block">
-        <Minimap getPosition={() => controllerRef.current?.getDroneLivePosition()} />
+        <Minimap getPosition={getDronePosition} />
       </div>
 
       {/* Bottom Right Controls: Speed Slider & Pause */}
       <div className="absolute bottom-3 right-2 md:bottom-4 md:right-4 flex items-center gap-2 z-10">
         <button
           onClick={() => setScanning(s => !s)}
+          aria-label={scanning ? 'Pause simulated drone mission' : 'Resume simulated drone mission'}
           className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 text-xs font-semibold transition-all duration-200"
           style={{ fontFamily: 'sans-serif', letterSpacing: '0.06em', color: scanning ? 'var(--primary)' : 'var(--muted-foreground)' }}
         >

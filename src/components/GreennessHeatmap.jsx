@@ -71,7 +71,7 @@ export default function GreennessHeatmap({ src }) {
           </span>
         )}
       </div>
-      <canvas ref={canvasRef} className="w-full h-auto block rounded" style={{ border: '1px solid var(--border)' }} />
+      <canvas ref={canvasRef} role="img" aria-label="Vegetation greenness heatmap of the uploaded image" className="w-full h-auto block rounded" style={{ border: '1px solid var(--border)' }} />
       <div className="flex items-center gap-2 mt-2">
         <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)' }}>low</span>
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'linear-gradient(90deg,#ff3333,var(--neon-yellow),var(--neon-green))' }} />

@@ -95,7 +95,7 @@
 ### WebGPU/WebGL Compatibility
 **Status**: Unchanged
 - Renderer remains WebGL (not WebGPU)
-- GLTFLoader works with both WebGL and WebGPU
+- GLTFLoader assets are renderer-agnostic; the app renders with WebGL only
 - No compatibility issues expected
 - Fallback to procedural geometry ensures rendering even if GLB fails
 

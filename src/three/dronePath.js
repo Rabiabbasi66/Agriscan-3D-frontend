@@ -9,20 +9,21 @@
  */
 import * as THREE from 'three'
 
-const ALT = 10
+const DEFAULT_ALT = 10
 const BOB = (t) => Math.sin(t * 3) * 1.2
 
 /**
  * Lissajous patrol around the field centre (original behaviour).
  * @param {number} t flight time
  * @param {THREE.Vector3} out target vector
+ * @param {number} altitude target flight altitude in metres
  * @returns {THREE.Vector3} out
  */
-export function getDronePositionInto(t, out) {
+export function getDronePositionInto(t, out, altitude = DEFAULT_ALT) {
   const scale = 22
   return out.set(
     Math.sin(t) * scale,
-    ALT + Math.sin(t * 3) * 1.5,
+    altitude + Math.sin(t * 3) * 1.5,
     Math.sin(t * 2) * scale * 0.5,
   )
 }
@@ -33,9 +34,10 @@ export function getDronePositionInto(t, out) {
  * @param {number} t flight time
  * @param {THREE.Vector3} out target vector
  * @param {string} pattern 'lissajous' | 'grid' | 'spiral' | 'crosshatch'
+ * @param {number} altitude target flight altitude in metres
  * @returns {THREE.Vector3} out
  */
-export function getDronePositionForPattern(t, out, pattern = 'lissajous') {
+export function getDronePositionForPattern(t, out, pattern = 'lissajous', altitude = DEFAULT_ALT) {
   const period = Math.PI * 2
   const tt = (((t % period) + period) % period) / period // 0..1 loop position
 
@@ -49,7 +51,7 @@ export function getDronePositionForPattern(t, out, pattern = 'lissajous') {
       const dir = row % 2 === 0 ? 1 : -1
       out.set(
         dir * (f * 2 - 1) * 22,
-        ALT + BOB(t),
+        altitude + BOB(t),
         -22 + (row / (rows - 1)) * 44,
       )
       return out
@@ -60,7 +62,7 @@ export function getDronePositionForPattern(t, out, pattern = 'lissajous') {
       const turns = 3
       const ang = tt * turns * Math.PI * 2
       const r = tt * maxR
-      out.set(Math.cos(ang) * r, ALT + BOB(t), Math.sin(ang) * r)
+      out.set(Math.cos(ang) * r, altitude + BOB(t), Math.sin(ang) * r)
       return out
     }
     case 'crosshatch': {
@@ -72,10 +74,10 @@ export function getDronePositionForPattern(t, out, pattern = 'lissajous') {
       const x = (f * 2 - 1) * 24
       const zCenter = -20 + ((p % passes) / (passes - 1)) * 40
       const slope = p % 2 === 0 ? 1 : -1
-      out.set(x, ALT + BOB(t), THREE.MathUtils.clamp(zCenter + x * 0.45 * slope, -26, 26))
+      out.set(x, altitude + BOB(t), THREE.MathUtils.clamp(zCenter + x * 0.45 * slope, -26, 26))
       return out
     }
     default:
-      return getDronePositionInto(t, out)
+      return getDronePositionInto(t, out, altitude)
   }
 }

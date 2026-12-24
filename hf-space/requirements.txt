@@ -4,4 +4,4 @@
 # No FastAPI/MongoDB/auth/S3 deps — the Space is inference-only by design.
 gradio==5.23.0
 ultralytics==8.3.56
-Pillow==11.0.0
+Pillow==13.0.0

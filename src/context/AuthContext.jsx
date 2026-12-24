@@ -1,10 +1,12 @@
-// Session layer over the FastAPI JWT endpoints (login/register/me).
-// The token lives in sessionStorage via api.js and is revalidated on mount;
-// a failed revalidation logs the session out.
+// Session layer over the FastAPI JWT endpoints (login/register/me/refresh).
+// Access and refresh tokens live in sessionStorage via api.js; api.js renews
+// an expired access token once and emits 'agriscan:session-expired' when the
+// refresh token is rejected. A failed restore logs the session out.
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  setAuthToken,
+  setAuthTokens,
   clearAuthToken,
+  logoutSession,
   fetchMe,
   getPredictions,
   hasAuthToken,
@@ -18,6 +20,19 @@ export function AuthProvider({ children }) {
   // status: restoring | loggedOut | loggedIn
   const [status, setStatus] = useState('restoring');
   const [user, setUser] = useState(null);
+
+  // api.js clears both tokens and fires this event when the refresh token is
+  // rejected, so the UI drops the session at once instead of waiting for the
+  // next poll.
+  useEffect(() => {
+    const onExpired = () => {
+      clearAuthToken();
+      setUser(null);
+      setStatus('loggedOut');
+    };
+    window.addEventListener('agriscan:session-expired', onExpired);
+    return () => window.removeEventListener('agriscan:session-expired', onExpired);
+  }, []);
 
   // Session restoration: validate any stored token before first paint settles.
   useEffect(() => {
@@ -49,7 +64,10 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const tokens = await loginRequest({ email, password });
-    setAuthToken(tokens.access_token);
+    setAuthTokens({
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+    });
 
     const me = await fetchMe();
     if (!me || !me.data) {
@@ -68,7 +86,9 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
-    clearAuthToken();
+    // Revoke the refresh-token chain on the server (best effort) after
+    // clearing the local session.
+    logoutSession();
     setUser(null);
     setStatus('loggedOut');
   };

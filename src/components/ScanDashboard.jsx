@@ -19,31 +19,36 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
     altitude: 10,
     speed: 4,
     pattern: 'grid',
-    frequency: 8,
+    captureInterval: 5,
   })
-  const [selectedCrop, setSelectedCrop] = useState('Tomato')
-  const [scanProgress, setScanProgress] = useState(73)
+  // Real surveyed coverage (0..1) from the 3D scene's mission state.
+  const [coverage, setCoverage] = useState(0)
   const [running, setRunning] = useState(true)
 
   // Push mission settings up to App so the 3D drone actually follows them.
   useEffect(() => {
-    onConfigChange?.({ speed: config.speed, pattern: config.pattern })
-  }, [config.speed, config.pattern, onConfigChange])
+    onConfigChange?.({
+      speed: config.speed,
+      pattern: config.pattern,
+      altitude: config.altitude,
+      captureInterval: config.captureInterval,
+    })
+  }, [config.speed, config.pattern, config.altitude, config.captureInterval, onConfigChange])
 
   useEffect(() => {
     onRunningChange?.(running)
   }, [running, onRunningChange])
 
   useEffect(() => {
-    if (!running) return
-    const id = setInterval(() => {
-      setScanProgress(p => {
-        if (p >= 100) { setRunning(false); return 100 }
-        return Math.min(100, p + 0.08)
-      })
-    }, 200)
-    return () => clearInterval(id)
-  }, [running])
+    const onMission = (event) => {
+      const value = event?.detail?.coverage
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        setCoverage(Math.min(1, Math.max(0, value)))
+      }
+    }
+    window.addEventListener('agriscan:mission-update', onMission)
+    return () => window.removeEventListener('agriscan:mission-update', onMission)
+  }, [])
 
   return (
     <section className="py-8 px-6 max-w-7xl mx-auto" id="detections">
@@ -98,15 +103,19 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
 
           <div>
             <div className="flex justify-between mb-1.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>CAPTURE / 10m</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)' }}>{config.frequency} fps</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>CAPTURE INTERVAL</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)' }}>{config.captureInterval} s</span>
             </div>
             <input
-              type="range" min={2} max={30} step={1} value={config.frequency}
-              onChange={e => setConfig(c => ({ ...c, frequency: Number(e.target.value) }))}
-              aria-label="Image capture frequency"
+              type="range" min={1} max={15} step={1} value={config.captureInterval}
+              onChange={e => setConfig(c => ({ ...c, captureInterval: Number(e.target.value) }))}
+              aria-label="Capture interval in seconds"
               className="w-full" style={{ accentColor: 'var(--primary)' }}
             />
+            <div className="flex justify-between mt-0.5">
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>1s</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>15s</span>
+            </div>
           </div>
 
           <div>
@@ -134,25 +143,27 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
           </div>
 
           <div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px' }}>CROP TYPE</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px' }}>CROP TYPE · READ-ONLY</span>
             <div className="flex flex-wrap gap-2">
               {CROP_TYPES.map(c => (
-                <button
+                <span
                   key={c}
-                  onClick={() => setSelectedCrop(c)}
-                  className="px-2.5 py-1 rounded-sm text-xs transition-all duration-200"
+                  className="px-2.5 py-1 rounded-sm text-xs"
                   style={{
                     fontFamily: 'var(--font-mono)',
                     fontSize: '10px',
-                    background: selectedCrop === c ? 'rgba(57,255,20,0.15)' : 'var(--secondary)',
-                    border: `1px solid ${selectedCrop === c ? 'rgba(57,255,20,0.4)' : 'var(--border)'}`,
-                    color: selectedCrop === c ? 'var(--primary)' : 'var(--muted-foreground)',
+                    background: 'var(--secondary)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--muted-foreground)',
                   }}
                 >
                   {c}
-                </button>
+                </span>
               ))}
             </div>
+            <p className="mt-2" style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)', lineHeight: 1.5 }}>
+              Detected automatically by the AI model for each scan. It is not a manual mission setting.
+            </p>
           </div>
 
           <button
@@ -184,14 +195,14 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
                 <circle cx="50" cy="50" r="42" fill="none" stroke="var(--secondary)" strokeWidth="6" />
                 <circle
                   cx="50" cy="50" r="42" fill="none"
-                  style={{ stroke: 'var(--neon-green)', strokeWidth: 6, strokeLinecap: 'round', strokeDasharray: `${2 * Math.PI * 42 * scanProgress / 100} ${2 * Math.PI * 42}`, transition: 'stroke-dasharray 0.3s ease', filter: 'drop-shadow(0 0 6px rgba(57,255,20,0.5))' }}
+                  style={{ stroke: 'var(--neon-green)', strokeWidth: 6, strokeLinecap: 'round', strokeDasharray: `${2 * Math.PI * 42 * coverage} ${2 * Math.PI * 42}`, transition: 'stroke-dasharray 0.3s ease', filter: 'drop-shadow(0 0 6px rgba(57,255,20,0.5))' }}
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="font-display text-4xl font-700" style={{ color: 'var(--foreground)', lineHeight: 1 }}>
-                  {Math.round(scanProgress)}
+                  {Math.round(coverage * 100)}
                 </span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>% scanned</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>% covered</span>
               </div>
             </div>
           </div>
@@ -226,7 +237,7 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
           <div className="grid grid-cols-2 gap-3 mt-auto">
             {[
               { l: 'Images / session', v: '—' },
-              { l: 'Processing time', v: '≈ 80 ms (CPU)' },
+              { l: 'Inference timing', v: 'Shown per scan' },
               { l: 'Model', v: 'YOLOv8n-cls' },
               { l: 'Classes trained', v: '38' },
             ].map(s => (

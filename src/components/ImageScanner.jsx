@@ -114,31 +114,12 @@ async function downscaleForUpload(file) {
   }
 }
 
-function drawDetections(canvas, img, detections, progress) {
+function drawDetections(canvas, img, detections) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   canvas.width = img.naturalWidth || img.width;
   canvas.height = img.naturalHeight || img.height;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  if (progress < 1) {
-    const scanY = canvas.height * progress;
-    ctx.fillStyle = 'rgba(57,255,20,0.08)';
-    ctx.fillRect(0, 0, canvas.width, scanY);
-    ctx.strokeStyle = 'rgba(57,255,20,0.7)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, scanY);
-    ctx.lineTo(canvas.width, scanY);
-    ctx.stroke();
-    const grad = ctx.createLinearGradient(0, scanY - 8, 0, scanY + 8);
-    grad.addColorStop(0, 'transparent');
-    grad.addColorStop(0.5, 'rgba(57,255,20,0.25)');
-    grad.addColorStop(1, 'transparent');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, scanY - 8, canvas.width, 16);
-    return;
-  }
 
   detections.forEach(d => {
     const px = d.x * canvas.width;
@@ -172,7 +153,6 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
 
   const [imageSrc, setImageSrc] = useState(null);
   const [scanState, setScanState] = useState('idle');
-  const [scanProgress, setScanProgress] = useState(0);
   const [detections, setDetections] = useState([]);
   const [dragOver, setDragOver] = useState(false);
   const detectionsRef = useRef([]);
@@ -190,12 +170,11 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
 
   useEffect(() => {
     if (!canvasRef.current || !imgRef.current || !imageSrc) return;
-    drawDetections(canvasRef.current, imgRef.current, detectionsRef.current, scanProgress);
-  }, [scanProgress, imageSrc]);
+    drawDetections(canvasRef.current, imgRef.current, detectionsRef.current);
+  }, [imageSrc]);
 
   const runScan = useCallback(async (src) => {
     setScanState('scanning');
-    setScanProgress(0);
     setDetections([]);
     setScanError(null);
     setScanNote(null);
@@ -254,9 +233,8 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
         detectionsRef.current = dets;
         setDetections(dets);
         setScanState('done');
-        setScanProgress(1);
         if (canvasRef.current && imgRef.current) {
-          drawDetections(canvasRef.current, imgRef.current, dets, 1);
+          drawDetections(canvasRef.current, imgRef.current, dets);
         }
         return;
       }
@@ -282,7 +260,6 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
       }
 
       setScanState('done');
-      setScanProgress(1);
     } catch (error) {
       // Image load / network / API failure: same visible failure state, markers
       // cleared, no scan-complete event.
@@ -305,7 +282,6 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
   const loadImage = useCallback((src) => {
     setImageSrc(src);
     setScanState('idle');
-    setScanProgress(0);
     setDetections([]);
     setScanError(null);
     setScanNote(null);
@@ -382,6 +358,15 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <div className="lg:col-span-2 flex flex-col gap-4">
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Upload leaf image: click, press Enter, or drop a file"
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                fileInputRef.current?.click()
+              }
+            }}
             className="agri-card relative flex flex-col items-center justify-center p-8 cursor-pointer transition-all duration-200"
             style={{
               border: `2px dashed ${dragOver ? 'var(--neon-green)' : 'var(--neon-green-dim)'}`,
@@ -393,7 +378,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
           >
-            <svg className="w-10 h-10 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: dragOver ? 'var(--neon-green)' : 'var(--icon-muted)' }}>
+            <svg aria-hidden="true" className="w-10 h-10 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: dragOver ? 'var(--neon-green)' : 'var(--icon-muted)' }}>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
             <span className="font-display font-600 text-sm" style={{ color: 'var(--term-text)', letterSpacing: '0.06em' }}>
@@ -402,7 +387,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
             <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)', marginTop: '6px', textAlign: 'center', letterSpacing: '0.05em' }}>
               or click to browse · paste with Ctrl+V
             </span>
-            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
+            <input ref={fileInputRef} type="file" accept="image/*" aria-label="Choose leaf image file" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
           </div>
 
           <button
@@ -420,7 +405,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
               USE CAMERA
             </span>
             <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)' }}>(mobile / webcam)</span>
-            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" aria-label="Take photo with camera" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
           </button>
 
           <button
@@ -470,7 +455,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
                   {scanError.startsWith('Unsupported image') ? 'Unsupported Image' : 'Scan Failed'}
                 </span>
               )}
-              <p className="text-sm mt-2" style={{ color: 'var(--neon-orange)' }}>{scanError}</p>
+              <p className="text-sm mt-2" role="alert" style={{ color: 'var(--neon-orange)' }}>{scanError}</p>
             </div>
           )}
 
@@ -672,6 +657,8 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
             {imageSrc && (
               <canvas
                 ref={canvasRef}
+                role="img"
+                aria-label="Uploaded leaf image preview with detection overlays"
                 className="w-full h-auto block"
                 style={{ display: 'block', maxHeight: '560px', objectFit: 'contain' }}
               />
@@ -686,13 +673,14 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
             )}
 
             {scanState === 'scanning' && (
-              <div className="absolute inset-0 pointer-events-none">
+              <div className="absolute inset-0 pointer-events-none overflow-hidden">
                 <div
                   className="absolute left-0 right-0 h-0.5"
                   style={{
-                    top: `${scanProgress * 100}%`,
+                    top: 0,
                     background: 'rgba(57,255,20,0.8)',
                     boxShadow: '0 0 12px rgba(57,255,20,0.6)',
+                    animation: 'scan-sweep 1.8s linear infinite',
                   }}
                 />
               </div>
@@ -711,7 +699,7 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
                 <div className="flex items-center gap-2 px-2.5 py-1 rounded" style={{ background: 'rgba(6,13,6,0.85)', border: '1px solid rgba(57,255,20,0.3)' }}>
                   <span className={`w-2 h-2 rounded-full ${scanState === 'scanning' ? 'animate-blink' : ''}`} style={{ background: 'var(--neon-green)' }} />
                   <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-green)', letterSpacing: '0.1em' }}>
-                    {scanState === 'scanning' ? `SCANNING ${Math.round(scanProgress * 100)}%` : `${detections.length} DETECTIONS`}
+                    {scanState === 'scanning' ? 'SCANNING…' : `${detections.length} DETECTIONS`}
                   </span>
                 </div>
               </div>
