@@ -60,24 +60,28 @@ export default function GreennessHeatmap({ src }) {
 
   if (!src) return null
   return (
-    <div className="agri-card p-4 mt-3">
-      <div className="flex items-center justify-between mb-2">
-        <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          Vegetation Greenness Index (ExG)
-        </span>
+    <div className="agri-card p-4 mt-4">
+      <div className="flex items-center justify-between gap-3 mb-2.5">
+        <span className="field-label">Vegetation Greenness Index (ExG)</span>
         {mean != null && (
-          <span style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--neon-green)' }}>
+          <span className="pill pill-success" style={{ textTransform: 'none', letterSpacing: 0 }}>
             mean {mean.toFixed(3)}
           </span>
         )}
       </div>
-      <canvas ref={canvasRef} role="img" aria-label="Vegetation greenness heatmap of the uploaded image" className="w-full h-auto block rounded" style={{ border: '1px solid var(--border)' }} />
-      <div className="flex items-center gap-2 mt-2">
-        <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)' }}>low</span>
-        <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'linear-gradient(90deg,#ff3333,var(--neon-yellow),var(--neon-green))' }} />
-        <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)' }}>high</span>
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label="Vegetation greenness heatmap of the uploaded image"
+        className="w-full h-auto block"
+        style={{ border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden' }}
+      />
+      <div className="flex items-center gap-2 mt-2.5">
+        <span className="meta-text" style={{ fontSize: '11px' }}>low</span>
+        <div style={{ flex: 1, height: 6, borderRadius: 999, background: 'linear-gradient(90deg, #DC4545, #F4D35E, #55A65A)' }} />
+        <span className="meta-text" style={{ fontSize: '11px' }}>high</span>
       </div>
-      <p style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', marginTop: 6, lineHeight: 1.5 }}>
+      <p className="meta-text" style={{ fontSize: '11.5px', marginTop: 8, lineHeight: 1.55 }}>
         RGB-based greenness approximation — true NDVI needs near-infrared imaging.
       </p>
     </div>

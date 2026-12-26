@@ -14,7 +14,7 @@ const DISEASE_TYPES = [
   { name: 'Early Blight', count: 3, pct: 3.9 },
 ]
 
-export default function ScanDashboard({ onConfigChange = null, onRunningChange = null }) {
+export default function ScanDashboard({ onConfigChange = null, onRunningChange = null, running: runningProp = null }) {
   const [config, setConfig] = useState({
     altitude: 10,
     speed: 4,
@@ -23,7 +23,15 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
   })
   // Real surveyed coverage (0..1) from the 3D scene's mission state.
   const [coverage, setCoverage] = useState(0)
-  const [running, setRunning] = useState(true)
+  // Controlled by App when provided, so the HUD pause/resume button and this
+  // panel always show the same mission state.
+  const [localRunning, setLocalRunning] = useState(true)
+  const running = runningProp === null ? localRunning : runningProp
+  const setRunning = (next) => {
+    const value = typeof next === 'function' ? next(running) : next
+    if (runningProp === null) setLocalRunning(value)
+    onRunningChange?.(value)
+  }
 
   // Push mission settings up to App so the 3D drone actually follows them.
   useEffect(() => {
@@ -36,10 +44,6 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
   }, [config.speed, config.pattern, config.altitude, config.captureInterval, onConfigChange])
 
   useEffect(() => {
-    onRunningChange?.(running)
-  }, [running, onRunningChange])
-
-  useEffect(() => {
     const onMission = (event) => {
       const value = event?.detail?.coverage
       if (typeof value === 'number' && Number.isFinite(value)) {
@@ -50,89 +54,89 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
     return () => window.removeEventListener('agriscan:mission-update', onMission)
   }, [])
 
+  const rangeStyle = { accentColor: 'var(--primary)' }
+
   return (
-    <section className="py-8 px-6 max-w-7xl mx-auto" id="detections">
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-3">
-          <div className="w-6 h-px" style={{ background: 'var(--primary)' }} />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Mission Control</span>
-        </div>
-        <h2 className="font-display text-4xl font-700 tracking-wide" style={{ color: 'var(--foreground)' }}>
-          Scan Configuration & Detections
-        </h2>
+    <section className="py-10 md:py-12" id="detections">
+      <div className="section-head">
+        <span className="eyebrow">Mission control</span>
+        <h2 className="section-title">Scan Configuration &amp; Detections</h2>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="agri-card p-5 flex flex-col gap-5">
-          <div className="flex items-center gap-2">
+        <div className="agri-card panel-ink p-5 flex flex-col gap-5">
+          <div className="card-heading" style={{ color: 'var(--foreground)' }}>
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: 'var(--primary)' }}>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
             </svg>
-            <span className="font-display font-600 tracking-wider" style={{ color: 'var(--foreground)', fontSize: '14px', letterSpacing: '0.08em' }}>DRONE CONFIG</span>
+            <span style={{ textTransform: 'uppercase', fontSize: '14px', letterSpacing: '0.06em' }}>Drone Config</span>
           </div>
 
           <div>
-            <div className="flex justify-between mb-1.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>ALTITUDE</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)' }}>{config.altitude}m</span>
+            <div className="flex justify-between items-baseline mb-1.5">
+              <span className="field-label">Altitude</span>
+              <span className="field-value" style={{ fontSize: '12px' }}>{config.altitude}m</span>
             </div>
             <input
               type="range" min={5} max={30} step={1} value={config.altitude}
               onChange={e => setConfig(c => ({ ...c, altitude: Number(e.target.value) }))}
               aria-label="Drone altitude in meters"
-              className="w-full" style={{ accentColor: 'var(--primary)' }}
+              className="w-full" style={rangeStyle}
             />
             <div className="flex justify-between mt-0.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>5m</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>30m</span>
+              <span className="meta-text" style={{ fontSize: '10.5px' }}>5m</span>
+              <span className="meta-text" style={{ fontSize: '10.5px' }}>30m</span>
             </div>
           </div>
 
           <div>
-            <div className="flex justify-between mb-1.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>SPEED</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)' }}>{config.speed} m/s</span>
+            <div className="flex justify-between items-baseline mb-1.5">
+              <span className="field-label">Speed</span>
+              <span className="field-value" style={{ fontSize: '12px' }}>{config.speed} m/s</span>
             </div>
             <input
               type="range" min={1} max={12} step={0.5} value={config.speed}
               onChange={e => setConfig(c => ({ ...c, speed: Number(e.target.value) }))}
               aria-label="Drone speed in meters per second"
-              className="w-full" style={{ accentColor: 'var(--primary)' }}
+              className="w-full" style={rangeStyle}
             />
           </div>
 
           <div>
-            <div className="flex justify-between mb-1.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>CAPTURE INTERVAL</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--primary)' }}>{config.captureInterval} s</span>
+            <div className="flex justify-between items-baseline mb-1.5">
+              <span className="field-label">Capture Interval</span>
+              <span className="field-value" style={{ fontSize: '12px' }}>{config.captureInterval} s</span>
             </div>
             <input
               type="range" min={1} max={15} step={1} value={config.captureInterval}
               onChange={e => setConfig(c => ({ ...c, captureInterval: Number(e.target.value) }))}
               aria-label="Capture interval in seconds"
-              className="w-full" style={{ accentColor: 'var(--primary)' }}
+              className="w-full" style={rangeStyle}
             />
             <div className="flex justify-between mt-0.5">
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>1s</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)' }}>15s</span>
+              <span className="meta-text" style={{ fontSize: '10.5px' }}>1s</span>
+              <span className="meta-text" style={{ fontSize: '10.5px' }}>15s</span>
             </div>
           </div>
 
           <div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px' }}>FLIGHT PATTERN</span>
+            <span className="field-label" style={{ display: 'block', marginBottom: '8px' }}>Flight Pattern</span>
             <div className="grid grid-cols-3 gap-2">
               {['grid', 'spiral', 'crosshatch'].map(p => (
                 <button
                   key={p}
+                  type="button"
+                  aria-pressed={config.pattern === p}
                   onClick={() => setConfig(c => ({ ...c, pattern: p }))}
-                  className="py-2 rounded text-center transition-all duration-200"
+                  className="py-2 rounded-lg text-center transition-all duration-200"
                   style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '10px',
-                    letterSpacing: '0.06em',
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
                     textTransform: 'uppercase',
-                    background: config.pattern === p ? 'rgba(57,255,20,0.15)' : 'var(--secondary)',
-                    border: `1px solid ${config.pattern === p ? 'rgba(57,255,20,0.4)' : 'var(--border)'}`,
+                    background: config.pattern === p ? 'var(--brand-soft)' : 'transparent',
+                    border: `1px solid ${config.pattern === p ? 'var(--brand-line)' : 'var(--border)'}`,
                     color: config.pattern === p ? 'var(--primary)' : 'var(--muted-foreground)',
                   }}
                 >
@@ -143,16 +147,16 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
           </div>
 
           <div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px' }}>CROP TYPE · READ-ONLY</span>
+            <span className="field-label" style={{ display: 'block', marginBottom: '8px' }}>Crop Type · Read-only</span>
             <div className="flex flex-wrap gap-2">
               {CROP_TYPES.map(c => (
                 <span
                   key={c}
-                  className="px-2.5 py-1 rounded-sm text-xs"
+                  className="px-2.5 py-1 rounded-md"
                   style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '10px',
-                    background: 'var(--secondary)',
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '11px',
+                    background: 'transparent',
                     border: '1px solid var(--border)',
                     color: 'var(--muted-foreground)',
                   }}
@@ -161,19 +165,20 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
                 </span>
               ))}
             </div>
-            <p className="mt-2" style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)', lineHeight: 1.5 }}>
+            <p className="meta-text mt-2" style={{ fontSize: '11.5px', lineHeight: 1.5 }}>
               Detected automatically by the AI model for each scan. It is not a manual mission setting.
             </p>
           </div>
 
           <button
-            className="w-full py-3 rounded font-display font-700 tracking-widest transition-all duration-200"
+            type="button"
+            className="w-full py-3 rounded-lg font-display font-700 transition-all duration-200 mt-auto"
             style={{
-              background: running ? 'rgba(57,255,20,0.1)' : 'var(--primary)',
-              border: `1px solid ${running ? 'rgba(57,255,20,0.3)' : 'var(--primary)'}`,
+              background: running ? 'transparent' : 'var(--primary)',
+              border: `1px solid ${running ? 'var(--brand-line)' : 'var(--primary)'}`,
               color: running ? 'var(--primary)' : 'var(--primary-foreground)',
               fontSize: '13px',
-              letterSpacing: '0.12em',
+              letterSpacing: '0.06em',
             }}
             onClick={() => setRunning(r => !r)}
           >
@@ -182,51 +187,58 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
         </div>
 
         <div className="agri-card p-5 flex flex-col gap-5">
-          <div className="flex items-center gap-2">
+          <div className="card-heading">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: 'var(--primary)' }}>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
-            <span className="font-display font-600 tracking-wider" style={{ color: 'var(--foreground)', fontSize: '14px', letterSpacing: '0.08em' }}>SCAN PROGRESS</span>
+            <span style={{ textTransform: 'uppercase', fontSize: '14px', letterSpacing: '0.06em' }}>Scan Progress</span>
           </div>
 
-          <div className="flex items-center justify-center py-4">
-            <div className="relative w-36 h-36">
+          <div className="flex items-center justify-center py-2">
+            <div
+              className="relative w-36 h-36"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(coverage * 100)}
+              aria-label="Surveyed field coverage"
+            >
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="var(--secondary)" strokeWidth="6" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="var(--secondary)" strokeWidth="7" />
                 <circle
                   cx="50" cy="50" r="42" fill="none"
-                  style={{ stroke: 'var(--neon-green)', strokeWidth: 6, strokeLinecap: 'round', strokeDasharray: `${2 * Math.PI * 42 * coverage} ${2 * Math.PI * 42}`, transition: 'stroke-dasharray 0.3s ease', filter: 'drop-shadow(0 0 6px rgba(57,255,20,0.5))' }}
+                  style={{ stroke: 'var(--primary)', strokeWidth: 7, strokeLinecap: 'round', strokeDasharray: `${2 * Math.PI * 42 * coverage} ${2 * Math.PI * 42}`, transition: 'stroke-dasharray 0.3s ease' }}
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-display text-4xl font-700" style={{ color: 'var(--foreground)', lineHeight: 1 }}>
+                <span className="font-display font-700" style={{ color: 'var(--foreground)', fontSize: '2.2rem', lineHeight: 1 }}>
                   {Math.round(coverage * 100)}
                 </span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>% covered</span>
+                <span className="meta-text" style={{ fontSize: '11px' }}>% covered</span>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '4px' }}>
-              Detection Breakdown <span style={{ color: 'var(--muted-foreground)', opacity: 0.6 }}>(demo)</span>
+          <div className="flex flex-col gap-2.5">
+            <span className="field-label">
+              Detection Breakdown <span style={{ opacity: 0.65, fontWeight: 500 }}>(demo)</span>
             </span>
             {DISEASE_TYPES.map(dt => (
               <div key={dt.name}>
                 <div className="flex items-center justify-between mb-1">
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: dt.name === 'Healthy' ? 'var(--primary)' : 'var(--foreground)' }}>
+                  <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12px', color: dt.name === 'Healthy' ? 'var(--success)' : 'var(--foreground)' }}>
                     {dt.name}
                   </span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--muted-foreground)' }}>
+                  <span className="field-value" style={{ fontSize: '11px', color: 'var(--muted-foreground)', fontWeight: 500 }}>
                     {dt.pct}%
                   </span>
                 </div>
                 <div className="health-bar">
                   <div
-                    className={`health-bar-fill ${dt.name !== 'Healthy' && dt.pct < 50 ? 'diseased' : ''}`}
+                    className="health-bar-fill"
                     style={{
                       width: `${dt.pct}%`,
-                      background: dt.name === 'Healthy' ? 'linear-gradient(90deg, var(--neon-green), #22c55e)' : 'linear-gradient(90deg, var(--neon-red), #ef4444)',
+                      background: dt.name === 'Healthy' ? 'var(--leaf)' : 'var(--danger)',
                     }}
                   />
                 </div>
@@ -241,9 +253,9 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
               { l: 'Model', v: 'YOLOv8n-cls' },
               { l: 'Classes trained', v: '38' },
             ].map(s => (
-              <div key={s.l} className="rounded p-2.5" style={{ background: 'var(--secondary)', border: '1px solid var(--border)' }}>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', marginBottom: '3px' }}>{s.l.toUpperCase()}</div>
-                <div className="font-display font-700" style={{ color: 'var(--foreground)', fontSize: '16px' }}>{s.v}</div>
+              <div key={s.l} className="rounded-[10px] p-3" style={{ background: 'var(--surface-soft)', border: '1px solid var(--border)' }}>
+                <div className="field-label" style={{ fontSize: '9.5px', marginBottom: '4px' }}>{s.l}</div>
+                <div className="font-display font-700" style={{ color: 'var(--foreground)', fontSize: s.v.length > 10 ? '13px' : '17px', lineHeight: 1.2 }}>{s.v}</div>
               </div>
             ))}
           </div>

@@ -14,7 +14,7 @@ const formatPosition = (p) => `x ${p.x.toFixed(1)} · z ${p.z.toFixed(1)}`
  * `detections` (normalised AI scan results) become 3D markers; without them the
  * demo disease zones remain as the fallback visualisation.
  */
-export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null }) {
+export default function FarmViewer3D({ detections = null, selectedDetectionId: selectedDetectionIdProp = null, onSelectionChange = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null, onMissionRunningChange = null }) {
   const mountRef = useRef(null)
   const controllerRef = useRef(null)
   const [scanning, setScanning] = useState(true)
@@ -40,6 +40,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
     () => (detections || []).filter(d => d.severity !== 'healthy').length,
     [detections],
   )
+  // Without a scan, the four demo field zones are the visible markers.
+  const zoneCount = detections ? diseaseCount : DISEASE_ZONES.length
 
   // Stable getter so Minimap's effect (and animation loop) is not torn down
   // every time this component re-renders on a mission tick.
@@ -243,7 +245,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
     return (
       <div className="relative w-full h-full flex items-center justify-center">
         <div className="agri-card p-8 text-center max-w-sm" role="alert">
-          <div style={{ fontFamily: 'monospace', fontSize: '11px', letterSpacing: '0.1em', color: 'var(--neon-orange)', textTransform: 'uppercase', marginBottom: 8 }}>
+          <div className="field-label" style={{ color: 'var(--warning)', marginBottom: 8 }}>
             WebGL unavailable
           </div>
           <div style={{ color: 'var(--foreground)', fontSize: '14px', marginBottom: 6 }}>
@@ -261,21 +263,18 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
     <div className="relative w-full h-full">
       <div ref={mountRef} className="w-full h-full" />
 
+      {/* Soft edge vignette keeps HUD text readable without a scanline overlay. */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          background: 'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(57,255,20,0.012) 2px, rgba(57,255,20,0.012) 4px)',
+          background: 'linear-gradient(180deg, rgba(16, 43, 32, 0.2) 0%, transparent 22%, transparent 76%, rgba(16, 43, 32, 0.26) 100%)',
         }}
       />
 
-      {[['top-3 left-3', 'border-t border-l'], ['top-3 right-3', 'border-t border-r'], ['bottom-3 left-3', 'border-b border-l'], ['bottom-3 right-3', 'border-b border-r']].map(([pos, brd], i) => (
-        <div key={i} className={`absolute ${pos} w-8 h-8 ${brd} pointer-events-none`} style={{ borderColor: 'var(--neon-green)', opacity: 0.6 }} />
-      ))}
-
-      {/* Top Status Bar: Responsive Flex */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 md:gap-3 flex-wrap justify-center px-2 pointer-events-none z-10">
+      {/* Top Status Bar: Responsive Flex. Max width keeps it clear of the side HUD cards. */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-8.75rem)] sm:max-w-[calc(100%-10rem)] md:max-w-[calc(100%-21rem)] flex items-center gap-1.5 md:gap-3 flex-wrap justify-center pointer-events-none z-10">
         <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 flex items-center gap-2 pointer-events-auto">
-          <span className="w-2 h-2 rounded-full animate-blink shrink-0" style={{ background: scanning ? 'var(--primary)' : '#666' }} />
+          <span className="w-2 h-2 rounded-full animate-blink shrink-0" style={{ background: scanning ? 'var(--primary)' : 'var(--muted-foreground)' }} />
           <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--primary)', letterSpacing: '0.08em' }}>
             {scanning ? 'SCANNING ACTIVE' : 'PAUSED'}
           </span>
@@ -302,22 +301,22 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
         </div>
         {mission && (
           <>
-            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden md:block pointer-events-auto">
+            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden lg:block pointer-events-auto">
               <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
-                BAT: <span style={{ color: mission.battery > 30 ? 'var(--foreground)' : 'var(--neon-orange)' }}>{mission.battery.toFixed(0)}%</span>
+                BAT: <span style={{ color: mission.battery > 30 ? 'var(--foreground)' : 'var(--warning)' }}>{mission.battery.toFixed(0)}%</span>
               </span>
             </div>
-            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden md:block pointer-events-auto">
+            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden lg:block pointer-events-auto">
               <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
                 T: <span style={{ color: 'var(--foreground)' }}>{Math.floor(mission.elapsed / 60)}:{String(Math.floor(mission.elapsed % 60)).padStart(2, '0')}</span>
               </span>
             </div>
-            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden md:block pointer-events-auto">
+            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden lg:block pointer-events-auto">
               <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
                 CAPT: <span style={{ color: 'var(--foreground)' }}>{mission.captures}</span>
               </span>
             </div>
-            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden md:block pointer-events-auto">
+            <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 hidden lg:block pointer-events-auto">
               <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
                 COV: <span style={{ color: 'var(--primary)' }}>{((mission.coverage || 0) * 100).toFixed(0)}%</span>
               </span>
@@ -338,8 +337,8 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
               </span>
             </div>
             {mission.rtk && (
-              <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 pointer-events-auto" style={{ borderColor: 'rgba(255,96,32,0.5)' }}>
-                <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-orange)', letterSpacing: '0.06em' }}>
+              <div className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 pointer-events-auto" style={{ borderColor: 'var(--warning-line)' }}>
+                <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--warning)', letterSpacing: '0.06em' }}>
                   ⏏ RTK
                 </span>
               </div>
@@ -366,7 +365,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       </div>
 
       {/* 3D Camera & View Controls: Responsive Glass Toolbar */}
-      <div className="absolute top-[6.5rem] right-2 sm:top-14 sm:right-4 md:top-14 md:right-4 flex items-center gap-1.5 z-10">
+      <div className="absolute top-[6.5rem] right-2 sm:top-28 sm:right-4 flex items-center gap-1.5 z-10">
         <div className="glass-panel p-1 flex items-center gap-1 md:gap-1.5 shadow-lg">
           <button
             onClick={() => {
@@ -381,7 +380,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
             }}
             className="px-2 py-1 md:px-2.5 text-xs font-mono rounded transition-colors flex items-center gap-1"
             style={{
-              background: cameraMode !== 'overview' ? 'rgba(57,255,20,0.18)' : 'transparent',
+              background: cameraMode !== 'overview' ? 'var(--brand-soft)' : 'transparent',
               color: cameraMode !== 'overview' ? 'var(--primary)' : 'var(--muted-foreground)',
               border: `1px solid ${cameraMode !== 'overview' ? 'var(--primary)' : 'transparent'}`,
             }}
@@ -399,7 +398,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
               setCameraModeIcon('🌐')
             }}
             className="px-1.5 py-1 md:px-2 text-xs font-mono rounded border border-transparent hover:border-green-500/30 transition-colors"
-            style={{ color: 'var(--muted-foreground)' }}
+            style={{ color: 'var(--muted-foreground)', minWidth: 32, minHeight: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             title="Reset camera angle to default overview"
             aria-label="Reset camera to default overview"
           >
@@ -415,6 +414,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
             style={{
               color: autoRotate ? 'var(--primary)' : 'var(--muted-foreground)',
               border: `1px solid ${autoRotate ? 'var(--primary)' : 'transparent'}`,
+              minWidth: 32, minHeight: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             }}
             title="Toggle subtle cinematic auto-rotation"
             aria-label="Toggle auto rotation"
@@ -435,7 +435,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
 
       {/* Capture log: last simulated captures with virtual position/altitude. Kept on the right side under the camera bar so it never covers the hero buttons. */}
       {mission && mission.captureLog && mission.captureLog.length > 0 && (
-        <div className="absolute top-24 right-2 md:right-4 glass-panel px-2.5 py-2 z-10 hidden md:block pointer-events-none select-none" style={{ width: '190px', overflow: 'hidden' }}>
+        <div className="absolute top-44 right-2 md:right-4 glass-panel px-2.5 py-2 z-10 hidden md:block pointer-events-none select-none" style={{ width: '190px', overflow: 'hidden' }}>
           <div style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', marginBottom: 4, whiteSpace: 'nowrap' }}>
             CAPTURE LOG · SIM
           </div>
@@ -448,12 +448,12 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
         </div>
       )}
 
-      {/* Bottom Left Legend: Compact on mobile */}
-      <div className="absolute bottom-3 left-2 md:bottom-4 md:left-4 flex flex-col gap-1 z-10">
-        {[{ color: 'var(--neon-red)', label: 'High Severity' }, { color: 'var(--neon-orange)', label: 'Medium' }, { color: 'var(--neon-amber)', label: 'Low Severity' }].map(item => (
+      {/* Bottom Left Legend: Compact on mobile, inside a glass chip for contrast */}
+      <div className="absolute bottom-3 left-2 md:bottom-4 md:left-4 glass-panel px-2 py-1.5 md:px-2.5 flex flex-col gap-1 z-10">
+        {[{ color: 'var(--danger)', label: 'High Severity' }, { color: 'var(--warning)', label: 'Medium' }, { color: 'var(--gold-light)', label: 'Low Severity' }].map(item => (
           <div key={item.label} className="flex items-center gap-1.5">
-            <div className="w-2.5 h-2.5 rounded-full border" style={{ borderColor: item.color, background: item.color + '44' }} />
-            <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.05em' }}>{item.label}</span>
+            <div className="w-2 h-2 rounded-full" style={{ background: item.color }} />
+            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10px', fontWeight: 600, color: 'var(--foreground)', letterSpacing: '0.02em' }}>{item.label}</span>
           </div>
         ))}
       </div>
@@ -466,7 +466,12 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       {/* Bottom Right Controls: Speed Slider & Pause */}
       <div className="absolute bottom-3 right-2 md:bottom-4 md:right-4 flex items-center gap-2 z-10">
         <button
-          onClick={() => setScanning(s => !s)}
+          type="button"
+          onClick={() => {
+            const next = !scanning
+            setScanning(next)
+            onMissionRunningChange?.(next)
+          }}
           aria-label={scanning ? 'Pause simulated drone mission' : 'Resume simulated drone mission'}
           className="glass-panel px-2.5 py-1 md:px-3 md:py-1.5 text-xs font-semibold transition-all duration-200"
           style={{ fontFamily: 'sans-serif', letterSpacing: '0.06em', color: scanning ? 'var(--primary)' : 'var(--muted-foreground)' }}
@@ -490,7 +495,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       </div>
 
       {selectedMeta && (
-        <div className="absolute top-16 left-2 md:top-20 md:left-4 glass-panel p-2.5 md:p-3 max-w-48 md:max-w-56 z-10" style={{ borderColor: 'rgba(255,32,32,0.4)' }}>
+        <div className="absolute top-[12rem] left-2 sm:top-[12.5rem] md:top-28 md:left-4 glass-panel p-2.5 md:p-3 max-w-48 md:max-w-56 z-10" style={{ borderColor: 'var(--danger-line)' }}>
           <div className="flex items-center gap-2 mb-1.5">
             <div className="w-2 h-2 rounded-full animate-blink shrink-0" style={{ background: 'var(--neon-red)' }} />
             <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-red)', letterSpacing: '0.08em' }}>
@@ -521,12 +526,12 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
       <div className="absolute top-[7.5rem] left-2 sm:top-20 md:top-4 md:left-4 glass-panel p-2 md:p-2.5 max-w-36 md:max-w-44 z-10">
         <div className="flex items-center gap-1.5 mb-1">
           <div className="w-1.5 h-1.5 rounded-full animate-blink shrink-0" style={{ background: 'var(--neon-red)' }} />
-          <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--neon-red)', letterSpacing: '0.06em' }}>{diseaseCount} ZONES DETECTED</span>
+          <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--neon-red)', letterSpacing: '0.06em' }}>{zoneCount} ZONES DETECTED</span>
         </div>
         {DISEASE_ZONES.slice(0, 2).map(z => (
-          <div key={z.label} className="flex items-center justify-between mt-0.5">
-            <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)' }}>{z.label}</span>
-            <span style={{ fontFamily: 'monospace', fontSize: '9px', color: z.severity === 'high' ? 'var(--neon-red)' : 'var(--neon-orange)', letterSpacing: '0.04em' }}>{z.severity.toUpperCase()}</span>
+          <div key={z.label} className="flex items-center justify-between gap-2 mt-0.5">
+            <span className="truncate" style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)' }}>{z.label}</span>
+            <span className="shrink-0" style={{ fontFamily: 'monospace', fontSize: '9px', color: z.severity === 'high' ? 'var(--neon-red)' : 'var(--neon-orange)', letterSpacing: '0.04em' }}>{z.severity.toUpperCase()}</span>
           </div>
         ))}
       </div>

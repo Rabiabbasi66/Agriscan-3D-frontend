@@ -3,10 +3,6 @@ import React, { useEffect, useRef, useState } from 'react'
 const FIELD_ROWS = 18
 const FIELD_COLS = 28
 
-function neonGreen() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--neon-green').trim() || '#39ff14'
-}
-
 function cssVar(name, fallback) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
   return v || fallback
@@ -41,23 +37,28 @@ function generateField() {
   return rows
 }
 
+// Heat colours stay inside the official AgriScan palette: deep forest to sage
+// for healthy cells, amber/orange for stress, and alert red for low health.
 function healthColor(h) {
   if (h > 0.7) {
-    const t = (h - 0.7) / 0.3
-    const r = Math.round(10 + t * 10)
-    const g = Math.round(80 + t * 120)
-    const b = Math.round(10 + t * 10)
+    const t = Math.min(1, Math.max(0, (h - 0.7) / 0.3))
+    const r = Math.round(46 + t * (143 - 46))
+    const g = Math.round(90 + t * (188 - 90))
+    const b = Math.round(56 + t * (143 - 56))
     return `rgb(${r},${g},${b})`
-  } else if (h > 0.35) {
-    const t = (h - 0.35) / 0.35
-    const r = Math.round(255 - t * 200)
-    const g = Math.round(60 + t * 60)
-    return `rgb(${r},${g},10)`
-  } else {
-    const t = h / 0.35
-    const r = Math.round(180 + t * 75)
-    return `rgb(${r},20,20)`
   }
+  if (h > 0.35) {
+    const t = Math.min(1, Math.max(0, (h - 0.35) / 0.35))
+    const r = Math.round(255 + t * (85 - 255))
+    const g = Math.round(159 + t * (166 - 159))
+    const b = Math.round(28 + t * (90 - 28))
+    return `rgb(${r},${g},${b})`
+  }
+  const t = Math.min(1, Math.max(0, h / 0.35))
+  const r = Math.round(220 + t * (255 - 220))
+  const g = Math.round(69 + t * (159 - 69))
+  const b = Math.round(69 + t * (28 - 69))
+  return `rgb(${r},${g},${b})`
 }
 
 /**
@@ -68,18 +69,22 @@ function drawFieldLayer(ctx, W, H, field) {
   const cellW = W / FIELD_COLS
   const cellH = H / FIELD_ROWS
 
+  // Deep forest base shows through the 1.5px cell gaps as fine field lines.
+  ctx.fillStyle = '#0F241A'
+  ctx.fillRect(0, 0, W, H)
+
   field.forEach(row => {
     row.forEach(cell => {
       ctx.fillStyle = healthColor(cell.health)
-      ctx.fillRect(cell.x * cellW + 0.5, cell.y * cellH + 0.5, cellW - 1, cellH - 1)
+      ctx.fillRect(cell.x * cellW + 0.75, cell.y * cellH + 0.75, cellW - 1.5, cellH - 1.5)
     })
   })
 
   const patches = [
-    { cx: 5, cy: 4, r: 3, colorVar: '--neon-red', fallback: '#ff2020' },
-    { cx: 20, cy: 10, r: 2.5, colorVar: '--neon-orange', fallback: '#ff6020' },
-    { cx: 8, cy: 13, r: 2, colorVar: '--neon-red', fallback: '#ff2020' },
-    { cx: 24, cy: 6, r: 1.8, colorVar: '--neon-amber', fallback: '#ffaa20' },
+    { cx: 5, cy: 4, r: 3, colorVar: '--danger', fallback: '#DC4545' },
+    { cx: 20, cy: 10, r: 2.5, colorVar: '--warning', fallback: '#FF9F1C' },
+    { cx: 8, cy: 13, r: 2, colorVar: '--danger', fallback: '#DC4545' },
+    { cx: 24, cy: 6, r: 1.8, colorVar: '--gold-light', fallback: '#F4D35E' },
   ]
   patches.forEach(p => {
     const color = cssVar(p.colorVar, p.fallback)
@@ -104,8 +109,8 @@ function drawFieldLayer(ctx, W, H, field) {
     ctx.setLineDash([])
   })
 
-  ctx.globalAlpha = 0.06
-  ctx.strokeStyle = neonGreen()
+  ctx.globalAlpha = 0.07
+  ctx.strokeStyle = '#C9DFC4'
   ctx.lineWidth = 0.5
   for (let c = 0; c <= FIELD_COLS; c++) {
     ctx.beginPath()
@@ -123,39 +128,61 @@ function drawFieldLayer(ctx, W, H, field) {
 }
 
 /** Moving drone marker (scan radius, dot, cross hairs). */
-function drawDrone(ctx, W, H, col, row, green) {
+function drawDrone(ctx, W, H, col, row) {
   const cellW = W / FIELD_COLS
   const cellH = H / FIELD_ROWS
   const dx = (col + 0.5) * cellW
   const dy = (row + 0.5) * cellH
 
-  ctx.globalAlpha = 1
-  ctx.strokeStyle = 'rgba(57,255,20,0.5)'
+  // Fixed light + tech colours read clearly on the dark forest map in both themes.
+  ctx.globalAlpha = 0.55
+  ctx.strokeStyle = '#F5F7FA'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.arc(dx, dy, cellW * 2.5, 0, Math.PI * 2)
   ctx.stroke()
+  ctx.globalAlpha = 1
 
-  ctx.fillStyle = green
+  ctx.fillStyle = '#F5F7FA'
   ctx.beginPath()
-  ctx.arc(dx, dy, 4, 0, Math.PI * 2)
+  ctx.arc(dx, dy, 5.5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#8FBC8F'
+  ctx.beginPath()
+  ctx.arc(dx, dy, 3.8, 0, Math.PI * 2)
   ctx.fill()
 
-  ctx.strokeStyle = green
+  ctx.strokeStyle = '#F5F7FA'
   ctx.lineWidth = 1
-  ctx.globalAlpha = 0.7
+  ctx.globalAlpha = 0.85
   ctx.beginPath()
-  ctx.moveTo(dx - 8, dy); ctx.lineTo(dx + 8, dy)
-  ctx.moveTo(dx, dy - 8); ctx.lineTo(dx, dy + 8)
+  ctx.moveTo(dx - 9, dy); ctx.lineTo(dx + 9, dy)
+  ctx.moveTo(dx, dy - 9); ctx.lineTo(dx, dy + 9)
   ctx.stroke()
   ctx.globalAlpha = 1
+}
+
+const TOOLTIP_WIDTH = 176
+const TOOLTIP_HEIGHT = 84
+
+// Keep the tooltip inside the map box so the card's overflow never clips it.
+function clampTooltip(x, y, width, height) {
+  return {
+    left: Math.min(Math.max(x + 12, 4), Math.max(4, width - TOOLTIP_WIDTH - 4)),
+    top: Math.min(Math.max(y - 64, 4), Math.max(4, height - TOOLTIP_HEIGHT - 4)),
+  }
+}
+
+function describeCell(cell) {
+  return `${cell.disease ?? 'Healthy'}, health ${(cell.health * 100).toFixed(1)} percent, cell ${cell.x}, ${cell.y}`
 }
 
 export default function FieldHealthMap() {
   const canvasRef = useRef(null)
   const [field] = useState(generateField)
   const [hovered, setHovered] = useState(null)
-  const [tooltip, setTooltip] = useState({ x: 0, y: 0 })
+  const [tooltip, setTooltip] = useState({ left: 0, top: 0 })
+  const [announcement, setAnnouncement] = useState('')
   const tRef = useRef(0)
 
   // The drone marker is painted straight to the canvas: no React state update
@@ -169,7 +196,6 @@ export default function FieldHealthMap() {
     let raf = 0
     let size = null
     let onScreen = true
-    let green = neonGreen()
 
     const setup = () => {
       const dpr = window.devicePixelRatio || 1
@@ -177,7 +203,6 @@ export default function FieldHealthMap() {
       const H = canvas.offsetHeight
       if (!W || !H) return null
 
-      green = neonGreen()
       canvas.width = W * dpr
       canvas.height = H * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -211,7 +236,7 @@ export default function FieldHealthMap() {
       if (!size) size = setup()
       if (size) {
         ctx.drawImage(size.layer, 0, 0, size.W, size.H)
-        drawDrone(ctx, size.W, size.H, col, row, green)
+        drawDrone(ctx, size.W, size.H, col, row)
       }
       raf = requestAnimationFrame(animate)
     }
@@ -254,83 +279,116 @@ export default function FieldHealthMap() {
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
     const col = Math.floor((mx / rect.width) * FIELD_COLS)
     const row = Math.floor((my / rect.height) * FIELD_ROWS)
     if (col >= 0 && col < FIELD_COLS && row >= 0 && row < FIELD_ROWS) {
       setHovered(field[row][col])
-      setTooltip({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+      setTooltip(clampTooltip(mx, my, rect.width, rect.height))
     }
   }
 
+  const clearInspect = () => {
+    setHovered(null)
+    setAnnouncement('')
+  }
+
+  const handleKeyDown = (e) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+    const move = moves[e.key]
+    if (!move) return
+    e.preventDefault()
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const [dx, dy] = move
+    const baseCol = hovered ? hovered.x : 0
+    const baseRow = hovered ? hovered.y : 0
+    const col = Math.min(FIELD_COLS - 1, Math.max(0, baseCol + dx))
+    const row = Math.min(FIELD_ROWS - 1, Math.max(0, baseRow + dy))
+    const cell = field[row][col]
+    setHovered(cell)
+    setAnnouncement(describeCell(cell))
+    const cx = ((col + 0.5) / FIELD_COLS) * rect.width
+    const cy = ((row + 0.5) / FIELD_ROWS) * rect.height
+    setTooltip(clampTooltip(cx, cy, rect.width, rect.height))
+  }
+
   return (
-    <section className="py-16 px-6 max-w-7xl mx-auto" id="field-map">
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-3">
-          <div className="w-6 h-px" style={{ background: 'var(--neon-green)' }} />
-          <span style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--neon-green)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Field Map</span>
-        </div>
-        <h2 className="font-display text-4xl font-700 tracking-wide" style={{ color: 'var(--term-text)' }}>
-          2D Crop Health Overview
-        </h2>
-        <p className="mt-2" style={{ color: 'var(--icon-muted)', fontSize: '14px' }}>
+    <section className="py-12 md:py-16" id="field-map">
+      <div className="section-head">
+        <span className="eyebrow">Field map</span>
+        <h2 className="section-title">2D Crop Health Overview</h2>
+        <p className="section-lead">
           Top-down simulated health map — hover cells to inspect. Green dot tracks the virtual drone position.
         </p>
       </div>
 
-      <div className="agri-card p-1 relative overflow-hidden" style={{ border: '1px solid var(--neon-green-dim)' }}>
+      <div className="agri-card p-1 relative overflow-hidden" style={{ border: '1px solid var(--border)' }}>
         <div className="relative" style={{ height: '340px' }}>
           <canvas
             ref={canvasRef}
             role="img"
-            aria-label="Simulated 2D crop health map. Hover cells to inspect health values."
+            tabIndex={0}
+            aria-label="Simulated 2D crop health map. Move the pointer over cells, or focus the map and use the arrow keys, to inspect health values."
             className="w-full h-full block rounded cursor-crosshair"
             onMouseMove={handleMouseMove}
-            onMouseLeave={() => setHovered(null)}
+            onMouseLeave={clearInspect}
+            onKeyDown={handleKeyDown}
+            onBlur={clearInspect}
           />
+          <p className="sr-only" role="status">{announcement}</p>
 
           {hovered && (
             <div
-              className="absolute pointer-events-none agri-card px-3 py-2 z-10"
+              className="absolute pointer-events-none px-3 py-2 z-20"
+              aria-hidden="true"
               style={{
-                left: Math.min(tooltip.x + 12, 300),
-                top: Math.max(tooltip.y - 60, 4),
+                left: tooltip.left,
+                top: tooltip.top,
                 minWidth: '160px',
+                maxWidth: `${TOOLTIP_WIDTH}px`,
+                background: 'var(--card)',
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius)',
+                boxShadow: 'var(--shadow-card)',
               }}
             >
               <div className="flex items-center gap-2 mb-1">
                 <div className="w-2.5 h-2.5 rounded-sm" style={{ background: healthColor(hovered.health) }} />
-                <span style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--term-text)', fontWeight: 600 }}>
+                <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12px', color: 'var(--foreground)', fontWeight: 650 }}>
                   {hovered.disease ?? 'Healthy'}
                 </span>
               </div>
-              <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)' }}>
-                Health: <span style={{ color: hovered.health > 0.6 ? 'var(--neon-green)' : 'var(--neon-red)' }}>{(hovered.health * 100).toFixed(1)}%</span>
+              <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11px', color: 'var(--muted-foreground)' }}>
+                Health: <span style={{ color: hovered.health > 0.6 ? 'var(--success)' : 'var(--danger)', fontWeight: 650 }}>{(hovered.health * 100).toFixed(1)}%</span>
               </div>
-              <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)' }}>
+              <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11px', color: 'var(--muted-foreground)' }}>
                 Cell: ({hovered.x}, {hovered.y})
               </div>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--neon-green-dim)' }}>
-          <div className="flex items-center gap-4">
-            <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)', letterSpacing: '0.06em' }}>HEALTH INDEX</span>
-            <div className="flex items-center gap-1.5">
-              {['var(--neon-red)', 'var(--neon-orange)', 'var(--neon-amber)', '#1a6a18', '#22a018'].map((c, i) => (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 sm:px-4 py-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="field-label" style={{ fontSize: '9.5px' }}>HEALTH INDEX</span>
+            <div className="flex items-center gap-1">
+              {['#DC4545', '#FF9F1C', '#F4D35E', '#55A65A', '#8FBC8F'].map((c, i) => (
                 <div key={i} className="w-5 h-2.5 rounded-sm" style={{ background: c }} />
               ))}
             </div>
-            <div className="flex gap-4">
-              <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-red)' }}>Critical</span>
-              <span style={{ fontFamily: 'monospace', fontSize: '10px', color: '#22a018' }}>Healthy</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11px', fontWeight: 600, color: 'var(--danger)' }}>Critical</span>
+              <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11px', fontWeight: 600, color: 'var(--success)' }}>Healthy</span>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full border-2" style={{ borderColor: 'var(--neon-green)', background: 'var(--neon-green)' }} />
-            <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--icon-muted)' }}>Drone position</span>
+            <div className="w-3 h-3 rounded-full" style={{ background: '#55A65A', boxShadow: '0 0 0 2px rgba(85, 166, 90, 0.22)' }} />
+            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11px', color: 'var(--muted-foreground)' }}>Drone position</span>
           </div>
         </div>
       </div>

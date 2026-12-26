@@ -21,10 +21,17 @@ export default function Minimap({ getPosition, size = 104 }) {
     canvas.height = size * dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-    // Cache theme colour; refresh only when the root theme class/style changes.
-    let green = '#39ff14'
+    // Cache theme colours; refresh only when the root theme class/style changes.
+    // Canvas 2D cannot parse CSS var() strings, so read concrete values here.
+    const rootStyles = () => getComputedStyle(document.documentElement)
+    let green = '#8FBC8F'
+    let lineColor = 'rgba(143, 188, 143, 0.42)'
+    let bgColor = '#102B20'
     const readTheme = () => {
-      green = getComputedStyle(document.documentElement).getPropertyValue('--neon-green').trim() || '#39ff14'
+      const styles = rootStyles()
+      green = styles.getPropertyValue('--neon-green').trim() || '#8FBC8F'
+      lineColor = styles.getPropertyValue('--brand-line').trim() || 'rgba(143, 188, 143, 0.42)'
+      bgColor = styles.getPropertyValue('--term-bg-deep').trim() || '#102B20'
     }
     readTheme()
     const themeObserver = new MutationObserver(readTheme)
@@ -46,11 +53,11 @@ export default function Minimap({ getPosition, size = 104 }) {
       const toPx = (v) => ((v + half) / (half * 2)) * size
 
       // Background
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'
+      ctx.fillStyle = bgColor
       ctx.fillRect(0, 0, size, size)
 
       // Grid lines every 10 world units
-      ctx.strokeStyle = 'rgba(57, 255, 20, 0.08)'
+      ctx.strokeStyle = lineColor
       ctx.lineWidth = 1
       for (let g = -20; g <= 20; g += 10) {
         ctx.beginPath(); ctx.moveTo(toPx(g), 0); ctx.lineTo(toPx(g), size); ctx.stroke()
@@ -58,7 +65,7 @@ export default function Minimap({ getPosition, size = 104 }) {
       }
 
       // Field boundary
-      ctx.strokeStyle = 'rgba(57, 255, 20, 0.45)'
+      ctx.strokeStyle = lineColor
       ctx.lineWidth = 1.5
       ctx.strokeRect(toPx(-24), toPx(-24), toPx(24) - toPx(-24), toPx(24) - toPx(-24))
 
@@ -72,7 +79,7 @@ export default function Minimap({ getPosition, size = 104 }) {
         if (trail.length > 60) trail.shift()
 
         if (trail.length > 1) {
-          ctx.strokeStyle = 'rgba(57, 255, 20, 0.5)'
+          ctx.strokeStyle = lineColor
           ctx.lineWidth = 1.2
           ctx.beginPath()
           trail.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
@@ -137,8 +144,8 @@ export default function Minimap({ getPosition, size = 104 }) {
         aria-label="Simulated drone minimap showing field boundary, flown path, and drone position"
         style={{ width: size, height: size, display: 'block', borderRadius: '4px' }}
       />
-      <div style={{ fontFamily: 'monospace', fontSize: '8px', color: 'var(--muted-foreground)', textAlign: 'center', letterSpacing: '0.08em', marginTop: 2 }}>
-        MINIMAP · SIM
+      <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '8px', fontWeight: 600, color: 'var(--muted-foreground)', textAlign: 'center', letterSpacing: '0.08em', marginTop: 2, textTransform: 'uppercase' }}>
+        Minimap · Sim
       </div>
     </div>
   )

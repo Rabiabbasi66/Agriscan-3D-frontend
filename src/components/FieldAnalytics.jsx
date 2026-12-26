@@ -7,13 +7,13 @@ import { useAuth } from '../context/AuthContext';
 
 const PAGE_SIZE = 20; // matches the history API default bounds
 
-function StatCard({ label, value, tone = 'var(--term-text)' }) {
+function StatCard({ label, value, tone = 'var(--foreground)' }) {
   return (
-    <div className="agri-card p-3">
+    <div className="agri-card p-4">
       <div
         style={{
-          fontFamily: 'JetBrains Mono, monospace', fontSize: '9px',
-          color: 'var(--icon-muted)', letterSpacing: '0.06em', textTransform: 'uppercase',
+          fontFamily: "'DM Sans', sans-serif", fontSize: '10px', fontWeight: 700,
+          color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase',
         }}
       >
         {label}
@@ -36,6 +36,7 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
   const [history, setHistory] = useState(null); // first pages of persisted docs
   const [sessionScans, setSessionScans] = useState(0);
   const [lastSession, setLastSession] = useState(null); // { when, diseased, healthy, topLabel, topConf }
+  const [refreshTick, setRefreshTick] = useState(0);
 
   // Session analytics: only completed scans dispatch this event.
   useEffect(() => {
@@ -54,10 +55,13 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
       } else {
         setLastSession(null);
       }
+      // Signed-in scans are saved server-side: refetch so the saved-prediction
+      // stats include the new scan without a page reload.
+      if (isLoggedIn) setRefreshTick(t => t + 1);
     };
     window.addEventListener('agriscan:scan-complete', handler);
     return () => window.removeEventListener('agriscan:scan-complete', handler);
-  }, []);
+  }, [isLoggedIn]);
 
   // One bounded fetch per auth state — no polling.
   useEffect(() => {
@@ -92,7 +96,7 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
     return () => {
       cancelled = true;
     };
-  }, [isLoggedIn, isRestoring]);
+  }, [isLoggedIn, isRestoring, refreshTick]);
 
   const stats = useMemo(() => {
     const docs = history || [];
@@ -124,30 +128,26 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
   const hasHistory = isLoggedIn && history && history.length > 0;
 
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-6">
-        <h2 className="font-display font-700 tracking-widest" style={{ fontSize: '28px', color: 'var(--term-text)' }}>
-          FIELD ANALYTICS
-        </h2>
-        <span
-          className="px-2 py-0.5 rounded text-[10px]"
-          style={{
-            border: '1px solid rgba(57,255,20,0.3)', color: 'var(--neon-green)',
-            background: 'rgba(57,255,20,0.1)',
-            fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.08em',
-          }}
-        >
-          {isLoggedIn ? 'YOUR DATA' : 'SESSION ONLY'}
-        </span>
+    <div className="py-12 md:py-14">
+      <div className="section-head">
+        <div className="section-head-row">
+          <div>
+            <span className="eyebrow">Crop insights</span>
+            <h2 className="section-title">Field Analytics</h2>
+          </div>
+          <span className={`pill ${isLoggedIn ? 'pill-success' : ''}`}>
+            {isLoggedIn ? 'YOUR DATA' : 'SESSION ONLY'}
+          </span>
+        </div>
       </div>
 
       {status === 'loading' && (
-        <p className="text-sm" style={{ color: 'var(--icon-muted)' }}>Loading analytics…</p>
+        <p className="meta-text" role="status">Loading analytics…</p>
       )}
 
       {status === 'error' && (
         <div className="agri-card p-4">
-          <p className="text-sm" style={{ color: 'var(--neon-orange)' }}>
+          <p className="text-sm" style={{ color: 'var(--warning)', fontWeight: 600 }}>
             Could not load analytics. Please try again later.
           </p>
         </div>
@@ -155,13 +155,13 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
 
       {status === 'ready' && (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-2 gap-3 ${hasHistory ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
             <StatCard label="Session Scans" value={String(sessionScans)} />
             {hasHistory && (
               <>
                 <StatCard label="Saved Predictions" value={String(stats.total)} />
-                <StatCard label="Healthy" value={String(stats.healthy)} tone="var(--neon-green)" />
-                <StatCard label="Diseased" value={String(stats.diseased)} tone="var(--neon-red)" />
+                <StatCard label="Healthy" value={String(stats.healthy)} tone="var(--success)" />
+                <StatCard label="Diseased" value={String(stats.diseased)} tone="var(--danger)" />
               </>
             )}
             {!hasHistory && (
@@ -171,50 +171,46 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
               />
             )}
             {!hasHistory && (
-              <StatCard
-                label="Sign In"
-                value="For history stats"
-                tone="var(--icon-muted)"
-              />
+              <div className="col-span-2 sm:col-span-1">
+                <StatCard
+                  label="Sign In"
+                  value="For history stats"
+                  tone="var(--muted-foreground)"
+                />
+              </div>
             )}
           </div>
 
           {hasHistory && stats.distribution.length > 0 && (
-            <div className="agri-card p-4 mt-4">
-              <div
-                style={{
-                  fontFamily: 'JetBrains Mono, monospace', fontSize: '11px',
-                  color: 'var(--neon-green)', letterSpacing: '0.1em', textTransform: 'uppercase',
-                  marginBottom: '10px',
-                }}
-              >
+            <div className="agri-card p-5 mt-4">
+              <div className="field-label" style={{ marginBottom: '14px' }}>
                 Class Distribution
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 {stats.distribution.map(([name, info]) => {
                   const pct = stats.total > 0 ? Math.round((info.count / stats.total) * 100) : 0;
-                  const color = info.healthy ? 'var(--neon-green)' : 'var(--neon-red)';
+                  const color = info.healthy ? 'var(--success)' : 'var(--danger)';
                   return (
                     <button
                       key={name}
                       type="button"
                       className="text-left w-full"
-                      style={{ cursor: typeof onDetectionSelect === 'function' ? 'pointer' : 'default' }}
+                      style={{ cursor: typeof onDetectionSelect === 'function' ? 'pointer' : 'default', background: 'transparent', border: 0, padding: 0 }}
                       onClick={() => typeof onDetectionSelect === 'function' && onDetectionSelect(null)}
                       title={info.healthy ? 'Healthy class' : 'Disease class'}
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '10px', color: 'var(--term-text)' }}>
+                      <div className="flex items-center justify-between gap-3 mb-1.5">
+                        <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12.5px', color: 'var(--foreground)', fontWeight: 550 }}>
                           {name.replace(/_/g, ' ')}
                         </span>
-                        <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '10px', color }}>
+                        <span className="field-value" style={{ fontSize: '11px', color }}>
                           {info.count} · {pct}%
                         </span>
                       </div>
-                      <div style={{ height: '4px', background: 'var(--term-bg)', borderRadius: '2px', overflow: 'hidden' }}>
+                      <div style={{ height: '6px', background: 'var(--secondary)', borderRadius: '999px', overflow: 'hidden' }}>
                         <div style={{
                           height: '100%', width: `${pct}%`,
-                          background: color, borderRadius: '2px',
+                          background: color, borderRadius: '999px',
                           transition: 'width 0.6s ease',
                         }} />
                       </div>
@@ -223,7 +219,7 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
                 })}
               </div>
               {stats.latest && (
-                <p className="text-xs mt-3" style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
+                <p className="meta-text mt-4" style={{ fontSize: '11.5px' }}>
                   Last saved scan: {formatWhen(new Date(stats.latest).toISOString())}
                 </p>
               )}
@@ -231,7 +227,7 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
           )}
 
           {!isLoggedIn && (
-            <p className="text-xs mt-3" style={{ color: 'var(--icon-muted)' }}>
+            <p className="meta-text mt-4">
               Sign in to see analytics for your saved prediction history.
             </p>
           )}

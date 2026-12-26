@@ -3,17 +3,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-const inputStyle = {
-  background: 'var(--term-bg)',
-  border: '1px solid var(--neon-green-dim)',
-  color: 'var(--term-text)',
-  borderRadius: '6px',
-  padding: '8px 10px',
-  fontSize: '13px',
-  width: '100%',
-  outline: 'none',
-};
-
 export default function AuthPanel() {
   const { user, isLoggedIn, isRestoring, login, register, logout } = useAuth();
   const [mode, setMode] = useState('login'); // login | register
@@ -45,7 +34,7 @@ export default function AuthPanel() {
 
   if (isRestoring) {
     return (
-      <p className="text-sm mb-4" style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
+      <p className="meta-text mb-4" role="status">
         Restoring session…
       </p>
     );
@@ -53,24 +42,18 @@ export default function AuthPanel() {
 
   if (isLoggedIn) {
     return (
-      <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-        <span
-          className="px-2 py-0.5 rounded text-[10px]"
-          style={{
-            border: '1px solid rgba(57,255,20,0.3)',
-            color: 'var(--neon-green)',
-            background: 'rgba(57,255,20,0.1)',
-            fontFamily: 'JetBrains Mono, monospace',
-            letterSpacing: '0.08em',
-          }}
-        >
-          {user && user.email ? user.email : 'SIGNED IN'}
-        </span>
+      <div className="agri-card flex items-center justify-between flex-wrap gap-3 p-4 mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--success)' }} />
+          <span className="truncate" style={{ color: 'var(--foreground)', fontSize: '13px', fontWeight: 600 }}>
+            {user && user.email ? user.email : 'SIGNED IN'}
+          </span>
+        </div>
         <button
           type="button"
           onClick={logout}
-          className="px-3 py-1.5 rounded text-xs font-600 transition-all duration-200"
-          style={{ border: '1px solid rgba(255,48,48,0.3)', color: 'var(--neon-red)', letterSpacing: '0.06em' }}
+          className="btn btn-secondary"
+          style={{ padding: '7px 13px', fontSize: '12px', letterSpacing: '0.04em' }}
         >
           LOGOUT
         </button>
@@ -78,37 +61,42 @@ export default function AuthPanel() {
     );
   }
 
+  const tabStyle = (active) => ({
+    padding: '7px 14px',
+    borderRadius: '8px',
+    fontSize: '12px',
+    fontWeight: 700,
+    letterSpacing: '0.04em',
+    border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
+    color: active ? 'var(--primary-foreground)' : 'var(--foreground)',
+    background: active ? 'var(--primary)' : 'transparent',
+    cursor: 'pointer',
+  });
+
   return (
-    <form onSubmit={handleSubmit} className="agri-card p-4 mb-4">
-      <div className="flex items-center gap-2 mb-3">
-        <button
-          type="button"
-          aria-pressed={mode === 'login'}
-          onClick={() => { setMode('login'); setError(''); }}
-          className="px-3 py-1.5 rounded text-xs font-600"
-          style={{
-            border: '1px solid rgba(57,255,20,0.3)',
-            color: mode === 'login' ? 'var(--on-neon)' : 'var(--neon-green)',
-            background: mode === 'login' ? 'var(--neon-green)' : 'transparent',
-            letterSpacing: '0.06em',
-          }}
-        >
-          LOGIN
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === 'register'}
-          onClick={() => { setMode('register'); setError(''); }}
-          className="px-3 py-1.5 rounded text-xs font-600"
-          style={{
-            border: '1px solid rgba(57,255,20,0.3)',
-            color: mode === 'register' ? 'var(--on-neon)' : 'var(--neon-green)',
-            background: mode === 'register' ? 'var(--neon-green)' : 'transparent',
-            letterSpacing: '0.06em',
-          }}
-        >
-          REGISTER
-        </button>
+    <form onSubmit={handleSubmit} className="agri-card p-5 mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={mode === 'login'}
+            onClick={() => { setMode('login'); setError(''); }}
+            style={tabStyle(mode === 'login')}
+          >
+            LOGIN
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'register'}
+            onClick={() => { setMode('register'); setError(''); }}
+            style={tabStyle(mode === 'register')}
+          >
+            REGISTER
+          </button>
+        </div>
+        <p className="meta-text" style={{ fontSize: '12px' }}>
+          Sign in so your scans are saved to your prediction history.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -122,7 +110,8 @@ export default function AuthPanel() {
               onChange={(e) => setFullName(e.target.value)}
               required
               minLength={2}
-              style={inputStyle}
+              autoComplete="name"
+              style={{ padding: '10px 12px', fontSize: '13px' }}
             />
             <input
               type="tel"
@@ -130,7 +119,8 @@ export default function AuthPanel() {
               placeholder="Phone (optional, e.g. +1234567890)"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              style={inputStyle}
+              autoComplete="tel"
+              style={{ padding: '10px 12px', fontSize: '13px' }}
             />
           </>
         )}
@@ -142,7 +132,7 @@ export default function AuthPanel() {
           onChange={(e) => setEmail(e.target.value)}
           required
           autoComplete="email"
-          style={inputStyle}
+          style={{ padding: '10px 12px', fontSize: '13px' }}
         />
         <input
           type="password"
@@ -153,31 +143,24 @@ export default function AuthPanel() {
           required
           minLength={mode === 'register' ? 8 : undefined}
           autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-          style={inputStyle}
+          style={{ padding: '10px 12px', fontSize: '13px' }}
         />
       </div>
 
       {error && (
-        <p className="text-sm mt-2" role="alert" style={{ color: 'var(--neon-orange)' }}>{error}</p>
+        <p className="text-sm mt-3" role="alert" style={{ color: 'var(--danger)', fontWeight: 600 }}>{error}</p>
       )}
 
-      <button
-        type="submit"
-        disabled={busy}
-        className="mt-3 px-4 py-2 rounded font-display font-700 tracking-widest text-xs"
-        style={{
-          background: 'var(--neon-green)',
-          color: 'var(--on-neon)',
-          letterSpacing: '0.1em',
-          opacity: busy ? 0.6 : 1,
-        }}
-      >
-        {busy ? 'PLEASE WAIT…' : mode === 'login' ? 'LOGIN' : 'CREATE ACCOUNT'}
-      </button>
-
-      <p className="text-xs mt-2" style={{ color: 'var(--icon-muted)' }}>
-        Sign in so your scans are saved to your prediction history.
-      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy}
+          className="btn btn-primary"
+          style={{ padding: '10px 18px', fontSize: '12px', letterSpacing: '0.06em', opacity: busy ? 0.6 : 1 }}
+        >
+          {busy ? 'PLEASE WAIT…' : mode === 'login' ? 'LOGIN' : 'CREATE ACCOUNT'}
+        </button>
+      </div>
     </form>
   );
 }

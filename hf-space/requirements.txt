@@ -2,6 +2,6 @@
 # Derived from the ACTUAL imports of the inference path only:
 #   app.py → gradio, torch, PIL, disease_predictor (→ ultralytics)
 # No FastAPI/MongoDB/auth/S3 deps — the Space is inference-only by design.
-gradio==5.23.0
-ultralytics==8.3.56
+gradio==6.34.0
+ultralytics==8.4.254
 Pillow==13.0.0

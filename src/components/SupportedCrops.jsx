@@ -20,69 +20,49 @@ const CROPS = [
   { name: 'Soybean', diseases: ['Healthy'] },
 ]
 
-const CropCard = ({ crop, index }) => (
-  <div
-    className="agri-card crop-card"
-    style={{ animationDelay: `${index * 40}ms` }}
-  >
-    <div className="crop-card-head">
-      <span className="crop-initial" aria-hidden="true">
-        {crop.name[0]}
-      </span>
-      <div>
-        <h3 className="crop-name">{crop.name}</h3>
-        <span className="crop-count">
-          {crop.diseases.length - 1 > 0
-            ? `${crop.diseases.length - 1} disease${crop.diseases.length - 1 > 1 ? 's' : ''} + healthy`
-            : 'healthy only'}
+const CropCard = ({ crop, index }) => {
+  const hasHealthy = crop.diseases.some((d) => d.toLowerCase() === 'healthy')
+  const diseaseCount = crop.diseases.filter((d) => d.toLowerCase() !== 'healthy').length
+  const subtitle = diseaseCount > 0
+    ? `${diseaseCount} disease${diseaseCount > 1 ? 's' : ''}${hasHealthy ? ' + healthy' : ''}`
+    : 'healthy only'
+
+  return (
+    <div
+      className="agri-card crop-card"
+      style={{ animationDelay: `${index * 35}ms` }}
+    >
+      <div className="crop-card-head">
+        <span className="crop-initial" aria-hidden="true">
+          {crop.name[0]}
         </span>
+        <div>
+          <h3 className="crop-name font-display">{crop.name}</h3>
+          <span className="crop-count">{subtitle}</span>
+        </div>
+        {crop.accent && <span className="crop-badge">MOST CLASSES</span>}
       </div>
-      {crop.accent && <span className="crop-badge">MOST CLASSES</span>}
+      <div className="crop-chips">
+        {crop.diseases.map((d) => (
+          <span
+            key={d}
+            className={`crop-chip ${d === 'Healthy' ? 'chip-healthy' : 'chip-disease'}`}
+          >
+            {d}
+          </span>
+        ))}
+      </div>
     </div>
-    <div className="crop-chips">
-      {crop.diseases.map((d) => (
-        <span
-          key={d}
-          className={`crop-chip ${d === 'Healthy' ? 'chip-healthy' : 'chip-disease'}`}
-        >
-          {d}
-        </span>
-      ))}
-    </div>
-  </div>
-)
+  )
+}
 
 export default function SupportedCrops() {
   return (
-    <section className="py-20 px-6 max-w-7xl mx-auto" id="supported-crops">
-      <div className="mb-14">
-        <div className="flex items-center gap-3 mb-4">
-          <div
-            className="w-8 h-px"
-            style={{ background: 'var(--primary)' }}
-          />
-          <span
-            style={{
-              fontFamily: 'monospace',
-              fontSize: '11px',
-              color: 'var(--primary)',
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Model Capabilities
-          </span>
-        </div>
-        <h2
-          className="font-display text-5xl font-700 tracking-wide"
-          style={{ color: 'var(--foreground)' }}
-        >
-          Supported Crops &amp; Diseases
-        </h2>
-        <p
-          className="mt-3 max-w-xl"
-          style={{ color: 'var(--muted-foreground)', fontSize: '15px', lineHeight: '1.7' }}
-        >
+    <section className="py-12 md:py-16" id="supported-crops">
+      <div className="section-head">
+        <span className="eyebrow">Model Capabilities</span>
+        <h2 className="section-title">Supported Crops &amp; Diseases</h2>
+        <p className="section-lead">
           Trained YOLOv8n classifier · 38 PlantVillage classes · disease
           names shown exactly as the model reports them.
         </p>

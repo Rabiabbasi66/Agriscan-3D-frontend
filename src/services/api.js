@@ -149,6 +149,8 @@ const refreshAccessToken = (failedToken = null) => {
 /**
  * Authenticated fetch with one refresh-and-retry on 401. Never retries more
  * than once, so an invalid session ends in a visible failure, not a loop.
+ * Returns authState so callers can tell an expired session (unauthenticated)
+ * from a temporary network or server failure (transient).
  */
 const authorizedFetch = async (url, init = {}) => {
   const usedToken = authToken
@@ -158,11 +160,18 @@ const authorizedFetch = async (url, init = {}) => {
   })
 
   let response = await request(usedToken)
+  let authState = response.status === 401 || response.status === 403 ? 'unauthenticated' : 'ok'
   if (response.status === 401 && (refreshToken || refreshPromise)) {
     const nextToken = await refreshAccessToken(usedToken)
-    if (nextToken) response = await request(nextToken)
+    if (nextToken) {
+      response = await request(nextToken)
+      authState = response.status === 401 || response.status === 403 ? 'unauthenticated' : 'ok'
+    } else {
+      // Invalid refresh token clears storage; a transient refresh failure keeps it.
+      authState = hasAuthToken() ? 'transient' : 'unauthenticated'
+    }
   }
-  return response
+  return { response, authState }
 }
 
 // Per-attempt timeout: Modal cold starts can take 10–20 s, so allow ample
@@ -185,38 +194,49 @@ export const predictDisease = async (imageFile, { onRetry } = {}) => {
 
   // One 401 refresh per attempt. The cold-start retry below reuses the same
   // logic, so a session can refresh at most once per request path.
+  // refreshTransient is true when a refresh attempt failed on a temporary
+  // problem (network, 429 or 5xx): tokens are still kept, so the user must
+  // retry later instead of being told to sign in again.
   const attempt = async () => {
     const usedToken = authToken
     let res = await post(usedToken)
+    let refreshTransient = false
     if (res.status === 401 && (refreshToken || refreshPromise)) {
       const nextToken = await refreshAccessToken(usedToken)
       if (nextToken) res = await post(nextToken)
+      else refreshTransient = hasAuthToken()
     }
-    return res
+    return { res, refreshTransient }
   }
 
   // One automatic retry: a serverless cold start often kills the first
   // request outright (connection reset / timeout), and the container is
   // warm by the second attempt.
-  let response
+  let result
   try {
-    response = await attempt()
+    result = await attempt()
   } catch (firstError) {
     console.warn('Prediction attempt failed, retrying once:', firstError)
     if (typeof onRetry === 'function') onRetry()
     await sleep(PREDICT_RETRY_DELAY_MS)
     try {
-      response = await attempt()
+      result = await attempt()
     } catch (error) {
       console.error('Prediction Error:', error)
       throw new Error('Could not reach the AI server. The backend may be waking up — please try again in a few seconds.')
     }
   }
 
+  const { res: response, refreshTransient } = result
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const detail = typeof body?.detail === 'string' ? body.detail : `Prediction failed (HTTP ${response.status})`
     console.error('Prediction Error:', response.status, detail)
+    if (response.status === 401 && refreshTransient) {
+      const error = new Error('Could not refresh your session right now. Please try again in a few seconds.')
+      error.code = 'AUTH_TRANSIENT'
+      throw error
+    }
     const error = new Error(
       response.status === 401
         ? 'Your session has expired. Please sign in again.'
@@ -300,17 +320,29 @@ export const logoutSession = () => {
 }
 
 /**
+ * Session probe: GET /api/v1/auth/me with an explicit outcome.
+ * status: 'ok' | 'unauthenticated' | 'transient'.
+ */
+export const fetchSession = async () => {
+  try {
+    const { response, authState } = await authorizedFetch(`${API_BASE_URL}/api/v1/auth/me`)
+    if (authState === 'unauthenticated') return { status: 'unauthenticated', user: null }
+    if (authState === 'transient' || !response.ok) return { status: 'transient', user: null }
+    const body = await response.json().catch(() => null)
+    if (!body) return { status: 'transient', user: null }
+    return { status: 'ok', user: body }
+  } catch (error) {
+    console.error('Auth me Error:', error)
+    return { status: 'transient', user: null }
+  }
+}
+
+/**
  * Current user profile: GET /api/v1/auth/me. Returns the body or null.
  */
 export const fetchMe = async () => {
-  try {
-    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/auth/me`)
-    if (!response.ok) return null
-    return await response.json()
-  } catch (error) {
-    console.error('Auth me Error:', error)
-    return null
-  }
+  const result = await fetchSession()
+  return result.status === 'ok' ? result.user : null
 }
 
 /**
@@ -320,7 +352,7 @@ export const fetchMe = async () => {
 export const getPredictions = async ({ page = 1, pageSize = 20 } = {}) => {
   try {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
-    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions?${params}`)
+    const { response } = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions?${params}`)
 
     if (!response.ok) {
       throw new Error(`HTTP Error: ${response.status}`)
@@ -341,7 +373,7 @@ export const getPredictionById = async (predictionId) => {
   try {
     if (!predictionId) return null
 
-    const response = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions/${predictionId}`)
+    const { response } = await authorizedFetch(`${API_BASE_URL}/api/v1/predictions/${predictionId}`)
 
     if (!response.ok) {
       throw new Error(`HTTP Error: ${response.status}`)

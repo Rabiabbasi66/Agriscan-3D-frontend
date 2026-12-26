@@ -1,14 +1,15 @@
 // Session layer over the FastAPI JWT endpoints (login/register/me/refresh).
 // Access and refresh tokens live in sessionStorage via api.js; api.js renews
 // an expired access token once and emits 'agriscan:session-expired' when the
-// refresh token is rejected. A failed restore logs the session out.
+// refresh token is rejected. Only a rejected session logs the user out — a
+// temporary network or server failure keeps the stored session.
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   setAuthTokens,
   clearAuthToken,
   logoutSession,
   fetchMe,
-  getPredictions,
+  fetchSession,
   hasAuthToken,
   loginUser as loginRequest,
   registerUser as registerRequest,
@@ -45,10 +46,17 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      const me = await fetchMe();
+      const result = await fetchSession();
       if (cancelled) return;
-      if (me && me.data) {
-        setUser(me.data);
+      if (result.status === 'ok' && result.user?.data) {
+        setUser(result.user.data);
+        setStatus('loggedIn');
+        return;
+      }
+      if (result.status === 'transient') {
+        // Offline or server error: keep the stored session so a later request
+        // can recover it. The session-expired event still logs out if the
+        // refresh token is rejected later.
         setStatus('loggedIn');
         return;
       }
@@ -93,22 +101,18 @@ export function AuthProvider({ children }) {
     setStatus('loggedOut');
   };
 
-  // Poll a cheap authenticated call; a null result plus a failed /auth/me
-  // means the token is gone or expired, so drop the local session.
+  // Poll the session. Only an authenticated rejection drops the session; a
+  // transient network or server failure keeps the user signed in.
   useEffect(() => {
     if (status !== 'loggedIn') return undefined;
 
     let cancelled = false;
     const check = async () => {
-      const result = await getPredictions({ page: 1, pageSize: 1 });
-      if (!cancelled && result === null) {
-        // Network/401 — confirm before logging out.
-        const me = await fetchMe();
-        if (!cancelled && !me) {
-          clearAuthToken();
-          setUser(null);
-          setStatus('loggedOut');
-        }
+      const result = await fetchSession();
+      if (!cancelled && result.status === 'unauthenticated') {
+        clearAuthToken();
+        setUser(null);
+        setStatus('loggedOut');
       }
     };
 

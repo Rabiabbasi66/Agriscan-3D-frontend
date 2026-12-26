@@ -25,14 +25,10 @@ const requiredModelsPromise = Promise.resolve()
   .then(() => preloadModels(['drone', 'corn', 'leaf']))
   .catch(() => null)
 
-function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null }) {
+function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null, onMissionRunningChange = null }) {
   return (
     <div className="hero-wrapper" id="overview">
-      {/* Ambient aurora glows behind the 3D scene */}
-      <div className="aurora-blob aurora-1" aria-hidden="true" />
-      <div className="aurora-blob aurora-2" aria-hidden="true" />
-      <div className="aurora-blob aurora-3" aria-hidden="true" />
-      <div className="absolute inset-0 pt-16">
+      <div className="absolute inset-0" style={{ paddingTop: 68 }}>
         <ErrorBoundary title="3D view could not load" fallbackMessage="Your browser may not support WebGL, or the graphics driver failed. The rest of the app still works." minHeight="320px">
           <FarmViewer3D
             detections={detections}
@@ -46,56 +42,45 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
             missionAltitude={missionAltitude}
             missionCaptureInterval={missionCaptureInterval}
             onSceneReady={onSceneReady}
+            onMissionRunningChange={onMissionRunningChange}
           />
         </ErrorBoundary>
       </div>
 
       <div
-        className="relative z-10 flex flex-col justify-end h-full pb-14 md:pb-16 px-4 md:px-8 pointer-events-none container-center hero-content"
+        className="relative z-10 flex flex-col justify-end h-full pb-[clamp(76px,13vh,112px)] sm:pb-28 px-4 md:px-8 pointer-events-none container-center hero-content"
       >
-        <div className="max-w-3xl">
-          <div className="flex items-center gap-3 mb-3 md:mb-4 hero-enter hero-enter-1">
-            <div className="glass-panel flex items-center gap-2 px-3 py-1.5 rounded-full" style={{ border: '1px solid var(--border)' }}>
-              <span className="w-2 h-2 rounded-full animate-blink" style={{ background: 'var(--primary)' }} />
-              <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--primary)', letterSpacing: '0.1em' }}>
-                AI-POWERED CROP MONITORING
-              </span>
-            </div>
+        <div className="hero-copy hero-enter hero-enter-2 pointer-events-auto">
+          <div className="hero-kicker hero-enter hero-enter-1">
+            <i className="animate-blink" />
+            AI-powered crop monitoring
           </div>
 
-          <h1 className="font-display font-700 leading-none mb-3 md:mb-4 hero-enter hero-enter-2" style={{ fontSize: 'clamp(38px, 7.5vw, 84px)', color: 'var(--foreground)', letterSpacing: '-0.01em' }}>
-            AGRI
-            <span style={{ color: 'var(--primary)' }}>SCAN</span>
-            {' '}
-            <span style={{ color: 'var(--primary)', textShadow: '0 0 25px rgba(57,255,20,0.45)' }}>3D</span>
+          <h1 className="hero-title">
+            AGRI<span>SCAN</span> 3D
           </h1>
 
-          <p className="text-sm md:text-base max-w-xl mb-5 md:mb-6 hero-enter hero-enter-3" style={{ color: 'var(--card-foreground)', lineHeight: '1.6', opacity: 0.9 }}>
+          <p className="hero-lead hero-enter hero-enter-3">
             Virtual drone flyover with YOLOv8 AI disease detection. Pinpoint crop pathologies mapped directly to 3D field coordinates.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 md:gap-4 pointer-events-auto hero-enter hero-enter-4">
+          <div className="flex flex-wrap items-center gap-3 hero-enter hero-enter-4">
             <button
-              className="btn-shine px-5 py-2.5 md:px-6 md:py-3 rounded font-display font-700 tracking-wider text-xs md:text-sm transition-all duration-200 hover:scale-105 active:scale-95"
-              style={{ background: 'var(--primary)', color: 'var(--primary-foreground)', letterSpacing: '0.08em' }}
+              className="hero-cta"
               onClick={() => document.getElementById('image-scanner')?.scrollIntoView({ behavior: 'smooth' })}
             >
               START AI SCAN
             </button>
-            <a
-              href="#analytics"
-              className="glass-panel px-5 py-2.5 md:px-6 md:py-3 rounded font-display font-700 tracking-wider text-xs md:text-sm transition-all duration-200 hover:border-green-400"
-              style={{ color: 'var(--primary)', letterSpacing: '0.08em' }}
-            >
+            <a href="#analytics" className="hero-cta-secondary">
               VIEW ANALYTICS
             </a>
           </div>
         </div>
       </div>
 
-      <div className="hidden sm:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-10 flex-col items-center gap-2 pointer-events-none opacity-60">
+      <div className="hidden sm:flex absolute bottom-12 left-1/2 -translate-x-1/2 z-10 flex-col items-center gap-2 pointer-events-none opacity-60">
         <div className="w-px h-8" style={{ background: 'linear-gradient(to bottom, transparent, var(--primary))' }} />
-        <span style={{ fontFamily: 'monospace', fontSize: '9px', color: 'var(--muted-foreground)', letterSpacing: '0.12em' }}>
+        <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10px', fontWeight: 650, color: 'var(--muted-foreground)', letterSpacing: '0.14em' }}>
           SCROLL TO EXPLORE
         </span>
       </div>
@@ -116,14 +101,14 @@ function TechBanner() {
   ]
 
   return (
-    <div className="w-full overflow-hidden border-y py-3 transition-colors duration-300" style={{ borderColor: 'var(--border)', background: 'var(--card)' }}>
+    <div className="tech-strip w-full overflow-hidden py-3">
       <div className="flex items-center gap-8 md:gap-10 animate-[scroll_22s_linear_infinite]" style={{ width: 'max-content' }}>
         {[...items, ...items].map((item, i) => (
           <div key={i} className="flex items-center gap-4 md:gap-6 shrink-0">
-            <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10.5px', fontWeight: 600, color: 'var(--muted-foreground)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {item.label}
             </span>
-            <span style={{ fontFamily: 'sans-serif', fontSize: '13px', color: 'var(--primary)', fontWeight: 700, letterSpacing: '0.05em' }}>
+            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: 'var(--foreground)', fontWeight: 650, letterSpacing: '0.01em' }}>
               {item.value}
             </span>
             <span style={{ color: 'var(--border)' }}>·</span>
@@ -142,17 +127,17 @@ function TechBanner() {
 
 function Footer() {
   return (
-    <footer className="py-12 px-6 border-t transition-colors duration-300" style={{ borderColor: 'var(--border)', background: 'var(--background)' }}>
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+    <footer className="site-footer">
+      <div className="container-center flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
-          <div className="font-display text-xl font-700 tracking-wider mb-1" style={{ color: 'var(--foreground)' }}>
-            AGRI<span style={{ color: 'var(--primary)' }}>SCAN</span> <span style={{ color: 'var(--muted-foreground)', fontSize: '14px' }}>3D</span>
+          <div className="site-footer-brand">
+            AGRI<span>SCAN</span> 3D
           </div>
-          <p className="max-w-md" style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', lineHeight: 1.6, overflowWrap: 'break-word' }}>
+          <p className="max-w-md">
             Final Year Project · AgriScan 3D: WebGL-Based Virtual Drone Crop Mapping with AI-Powered Disease Detection
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:gap-8">
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-2 md:gap-6">
           {[
             ['Overview', '#overview'],
             ['Scanner', '#image-scanner'],
@@ -161,17 +146,10 @@ function Footer() {
             ['Crops', '#supported-crops'],
             ['Team', '#team'],
           ].map(([l, href]) => (
-            <a
-              key={l}
-              href={href}
-              style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--muted-foreground)', letterSpacing: '0.06em', textTransform: 'uppercase' }}
-              className="hover:text-green-500 transition-colors"
-            >
-              {l}
-            </a>
+            <a key={l} href={href}>{l}</a>
           ))}
-        </div>
-        <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
+        </nav>
+        <div className="footer-meta">
           Three.js · WebGL · YOLOv8 · FastAPI
         </div>
       </div>
@@ -211,6 +189,14 @@ export default function App() {
   // Initialize GSAP ScrollTrigger
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger)
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    // Reduced motion: keep every section visible without scroll animation.
+    if (reduceMotion) {
+      return () => {
+        ScrollTrigger.getAll().forEach(trigger => trigger.kill())
+      }
+    }
 
     // Scroll-reveal animations for all sections
     if (sectionsRef.current) {
@@ -238,29 +224,6 @@ export default function App() {
     return () => {
       ScrollTrigger.getAll().forEach(trigger => trigger.kill())
     }
-  }, [])
-
-  // Card sheen: track cursor position over .agri-card for the radial hover glow.
-  useEffect(() => {
-    let active = null
-    const onMove = (e) => {
-      const card = e.target.closest?.('.agri-card') || null
-      if (card && card === active) {
-        const r = card.getBoundingClientRect()
-        card.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`)
-        card.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`)
-        return
-      }
-      if (active) { active.style.setProperty('--mx', '50%'); active.style.setProperty('--my', '50%') }
-      active = card
-      if (active) {
-        const r = active.getBoundingClientRect()
-        active.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`)
-        active.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`)
-      }
-    }
-    window.addEventListener('pointermove', onMove, { passive: true })
-    return () => window.removeEventListener('pointermove', onMove)
   }, [])
 
   // Track scroll progress for hero section
@@ -317,7 +280,7 @@ export default function App() {
         <a href="#main-content" className="skip-link">Skip to main content</a>
         <Navbar />
 
-        <main id="main-content">
+        <main id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
         <HeroSection
           detections={aiDetections}
           selectedDetectionId={selectedDetectionId}
@@ -330,6 +293,7 @@ export default function App() {
           missionAltitude={missionConfig.altitude}
           missionCaptureInterval={missionConfig.captureInterval}
           onSceneReady={handleSceneReady}
+          onMissionRunningChange={handleMissionRunningChange}
         />
 
         {/* Scroll-reveal sections */}
@@ -352,6 +316,7 @@ export default function App() {
                 <ScanDashboard
                   onConfigChange={handleMissionConfigChange}
                   onRunningChange={handleMissionRunningChange}
+                  running={missionConfig.running}
                 />
               </ErrorBoundary>
             </div>
@@ -387,12 +352,16 @@ export default function App() {
             </div>
           </section>
 
-          <ErrorBoundary><SupportedCrops /></ErrorBoundary>
+          <section className="page-section">
+            <div className="container-center">
+              <ErrorBoundary><SupportedCrops /></ErrorBoundary>
+            </div>
+          </section>
 
           <section id="team" className="page-section">
             <div className="container-center">
               <ErrorBoundary>
-                <Suspense fallback={<div className="agri-card p-8 text-center" style={{ color: 'var(--muted-foreground)', fontFamily: 'monospace', fontSize: '12px' }}>LOADING TEAM…</div>}>
+                <Suspense fallback={<div className="agri-card p-8 text-center meta-text">Loading team…</div>}>
                   <TeamSection />
                 </Suspense>
               </ErrorBoundary>

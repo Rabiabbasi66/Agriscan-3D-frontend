@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback } from 'react'
-import { motion, useMotionValue, useTransform, useSpring } from 'framer-motion'
+import { MotionConfig, motion, useMotionValue, useTransform, useSpring } from 'framer-motion'
 
 const TEAM = [
   {
@@ -21,7 +21,7 @@ const TEAM = [
   ],
 
   avatar: 'TY',
-  color: 'var(--neon-gold)',
+  color: 'var(--leaf)',
 
   tasks: [
     'React UI Development',
@@ -52,7 +52,7 @@ const TEAM = [
     'Performance Optimization'
   ],
   avatar: 'SJ',
-  color: '#10b981',
+  color: 'var(--info)',
   tasks: [
     '3D farm terrain',
     'Field visualization',
@@ -101,7 +101,7 @@ const TEAM = [
 
   avatar: 'FR',
 
-  color: '#f97316',
+  color: 'var(--gold)',
 
   tasks: [
     'Backend Architecture',
@@ -134,9 +134,8 @@ function TiltCard({ member, index }) {
   const cardRef = useRef(null)
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const rotateX = useSpring(useTransform(y, [-0.5, 0.5], [8, -8]), { stiffness: 300, damping: 30 })
-  const rotateY = useSpring(useTransform(x, [-0.5, 0.5], [-8, 8]), { stiffness: 300, damping: 30 })
-  const [glare, setGlare] = useState({ x: 50, y: 50 })
+  const rotateX = useSpring(useTransform(y, [-0.5, 0.5], [3, -3]), { stiffness: 300, damping: 30 })
+  const rotateY = useSpring(useTransform(x, [-0.5, 0.5], [-3, 3]), { stiffness: 300, damping: 30 })
 
   const handleMouseMove = useCallback((e) => {
     if (!cardRef.current) return
@@ -148,16 +147,11 @@ function TiltCard({ member, index }) {
 
     x.set(mouseX / (rect.width / 2))
     y.set(mouseY / (rect.height / 2))
-
-    const glareX = ((e.clientX - rect.left) / rect.width) * 100
-    const glareY = ((e.clientY - rect.top) / rect.height) * 100
-    setGlare({ x: glareX, y: glareY })
   }, [x, y])
 
   const handleMouseLeave = useCallback(() => {
     x.set(0)
     y.set(0)
-    setGlare({ x: 50, y: 50 })
   }, [x, y])
 
   return (
@@ -172,44 +166,28 @@ function TiltCard({ member, index }) {
       }}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      onMouseEnter={e => {
-        e.currentTarget.style.borderColor = member.color + '44'
-        e.currentTarget.style.boxShadow = `0 0 40px ${member.color}18, 0 0 80px ${member.color}08`
-      }}
-      initial={{ opacity: 0, y: 60 }}
+      initial={{ opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
-      transition={{ duration: 0.6, delay: index * 0.15, ease: 'easeOut' }}
-      whileHover={{ scale: 1.02 }}
+      transition={{ duration: 0.6, delay: index * 0.12, ease: 'easeOut' }}
     >
-      {/* Glow effect behind card */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        style={{
-          background: `radial-gradient(circle at ${glare.x}% ${glare.y}%, color-mix(in srgb, ${member.color} 8%, transparent) 0%, transparent 60%)`,
-          transform: 'translateZ(-1px)',
-        }}
-      />
-
       {/* Top accent line */}
-      <div className="absolute top-0 left-0 right-0 h-1" style={{ background: `linear-gradient(90deg, ${member.color}, transparent)` }} />
+      <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: `linear-gradient(90deg, ${member.color}, transparent)` }} />
 
-      {/* Floating avatar container */}
+      {/* Profile header */}
       <motion.div
         className="flex items-start gap-4"
         style={{ transformStyle: 'preserve-3d' }}
-        animate={{ y: [0, -8, 0] }}
-        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: index * 0.5 }}
       >
         <motion.div
           className="w-20 h-20 rounded-full overflow-hidden shrink-0 flex items-center justify-center relative"
           style={{
-            border: `3px solid ${member.color}44`,
-            background: 'var(--card)',
+            border: '2px solid var(--brand-line)',
+            background: 'var(--surface-soft)',
             transformStyle: 'preserve-3d',
           }}
-          whileHover={{ scale: 1.1, rotateY: 360 }}
-          transition={{ duration: 0.6 }}
+          whileHover={{ scale: 1.04 }}
+          transition={{ duration: 0.3 }}
         >
           <img
             src={member.img}
@@ -219,132 +197,90 @@ function TiltCard({ member, index }) {
             decoding="async"
             onError={e => { e.target.style.display = 'none' }}
           />
-          {/* Avatar glow ring */}
+          {/* Subtle inner ring */}
           <div
             className="absolute inset-0 rounded-full pointer-events-none"
-            style={{
-              boxShadow: `inset 0 0 20px color-mix(in srgb, ${member.color} 19%, transparent), 0 0 20px color-mix(in srgb, ${member.color} 12%, transparent)`,
-            }}
+            style={{ boxShadow: 'inset 0 0 0 1px var(--border)' }}
           />
         </motion.div>
         <div style={{ transform: 'translateZ(30px)' }}>
           <div className="font-display font-700 text-xl" style={{ color: 'var(--foreground)', letterSpacing: '0.04em' }}>
             {member.name}
           </div>
-          <div style={{ fontFamily: 'monospace', fontSize: '11px', color: member.color, letterSpacing: '0.08em', marginTop: '4px' }}>
+          <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12px', fontWeight: 650, color: member.color, marginTop: '4px' }}>
             {member.role}
           </div>
-          <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', marginTop: '4px' }}>
+          <div className="meta-text" style={{ fontSize: '11.5px', marginTop: '3px' }}>
             {member.focus}
           </div>
         </div>
       </motion.div>
 
       {/* Bio with 3D depth */}
-      <motion.p
-        style={{ color: 'var(--card-foreground)', fontSize: '13px', lineHeight: '1.7', transform: 'translateZ(20px)' }}
-        whileHover={{ scale: 1.01 }}
-      >
+      <p style={{ color: 'var(--card-foreground)', fontSize: '13.5px', lineHeight: '1.7' }}>
         {member.bio}
-      </motion.p>
+      </p>
 
-      {/* Tech skills with floating animation */}
-      <motion.div
-        style={{ transform: 'translateZ(25px)' }}
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut', delay: index * 0.3 }}
-      >
-        <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '10px' }}>
+      {/* Tech stack */}
+      <div>
+        <div className="field-label" style={{ marginBottom: '10px' }}>
           Tech Stack
         </div>
         <div className="flex flex-wrap gap-2">
-          {member.skills.map((s, i) => (
-            <motion.span
+          {member.skills.map((s) => (
+            <span
               key={s}
               className="px-2.5 py-1 rounded-md"
               style={{
-                fontFamily: 'monospace',
-                fontSize: '10px',
-                background: `color-mix(in srgb, ${member.color} 8%, transparent)`,
-                border: `1px solid color-mix(in srgb, ${member.color} 25%, transparent)`,
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: '11px',
+                fontWeight: 550,
+                background: 'var(--surface-soft)',
+                border: '1px solid var(--border)',
                 color: member.color,
-                letterSpacing: '0.04em',
               }}
-              whileHover={{ scale: 1.1, y: -2 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 10 }}
             >
               {s}
-            </motion.span>
+            </span>
           ))}
         </div>
-      </motion.div>
+      </div>
 
-      {/* Task list with 3D depth */}
-      <motion.div
-        style={{ transform: 'translateZ(15px)' }}
-        animate={{ y: [0, -3, 0] }}
-        transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', delay: index * 0.4 }}
-      >
-        <div style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '10px' }}>
+      {/* Responsibilities */}
+      <div>
+        <div className="field-label" style={{ marginBottom: '10px' }}>
           Responsibilities
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          {member.tasks.map((t, i) => (
-            <motion.div
-              key={t}
-              className="flex items-center gap-2"
-              whileHover={{ x: 4 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            >
-              <motion.div
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+          {member.tasks.map((t) => (
+            <div key={t} className="flex items-start gap-2">
+              <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ background: member.color }}
-                animate={{ scale: [1, 1.3, 1] }}
-                transition={{ duration: 2, repeat: Infinity, delay: i * 0.1 }}
+                style={{ background: member.color, marginTop: '6px' }}
               />
-              <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--foreground)' }}>{t}</span>
-            </motion.div>
+              <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11.5px', color: 'var(--card-foreground)', lineHeight: 1.5 }}>{t}</span>
+            </div>
           ))}
         </div>
-      </motion.div>
-
-      {/* Bottom glow accent */}
-      <motion.div
-        className="absolute bottom-0 left-0 right-0 h-0.5"
-        style={{
-          background: `linear-gradient(90deg, transparent, ${member.color}, transparent)`,
-          opacity: 0.6,
-        }}
-        animate={{ opacity: [0.4, 0.8, 0.4] }}
-        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-      />
+      </div>
     </motion.div>
   )
 }
 
 export default function TeamSection() {
   return (
-    <section className="py-20 px-6 max-w-7xl mx-auto">
+    <MotionConfig reducedMotion="user">
+    <section className="py-10 md:py-14">
       <motion.div
-        className="mb-14"
-        initial={{ opacity: 0, y: 40 }}
+        className="section-head"
+        initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-50px' }}
-        transition={{ duration: 0.7 }}
+        transition={{ duration: 0.6 }}
       >
-        <div className="flex items-center gap-3 mb-4">
-          <motion.div
-            className="w-8 h-px"
-            style={{ background: 'var(--primary)' }}
-            animate={{ width: [32, 48, 32] }}
-            transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <span style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--primary)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>The Team</span>
-        </div>
-        <h2 className="font-display text-5xl font-700 tracking-wide" style={{ color: 'var(--foreground)' }}>
-          Built by 3 specialists
-        </h2>
-        <p className="mt-3 max-w-xl" style={{ color: 'var(--muted-foreground)', fontSize: '15px', lineHeight: '1.7' }}>
+        <span className="eyebrow">The Team</span>
+        <h2 className="section-title">Built by 3 specialists</h2>
+        <p className="section-lead">
           Frontend, 3D visualization, and AI backend — each role engineered to make AgriScan 3D production-ready from day one.
         </p>
       </motion.div>
@@ -355,5 +291,6 @@ export default function TeamSection() {
         ))}
       </div>
     </section>
+    </MotionConfig>
   )
 }

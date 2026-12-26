@@ -216,6 +216,116 @@ test('a transient refresh failure keeps the session for a later retry', async ()
   assert.equal(store.get(REFRESH_KEY), 'refresh-1')
 })
 
+test('fetchSession reports a network failure as transient and keeps the stored session', async () => {
+  api.setAuthTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+  globalThis.fetch = async () => {
+    throw new Error('offline')
+  }
+
+  const result = await api.fetchSession()
+
+  assert.equal(result.status, 'transient')
+  assert.equal(result.user, null)
+  assert.equal(api.hasAuthToken(), true)
+  assert.equal(store.get(TOKEN_KEY), 'access-1')
+  assert.equal(store.get(REFRESH_KEY), 'refresh-1')
+})
+
+test('fetchSession reports a temporary refresh failure as transient and keeps tokens', async () => {
+  api.setAuthTokens({ accessToken: 'expired', refreshToken: 'refresh-1' })
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target.endsWith('/auth/refresh-token')) return jsonResponse(503, { detail: 'unavailable' })
+    return jsonResponse(401, { detail: 'expired' })
+  }
+
+  const result = await api.fetchSession()
+
+  assert.equal(result.status, 'transient')
+  assert.equal(api.hasAuthToken(), true)
+  assert.equal(store.get(REFRESH_KEY), 'refresh-1')
+})
+
+test('fetchSession treats a rejected refresh token as unauthenticated and clears tokens', async () => {
+  api.setAuthTokens({ accessToken: 'expired', refreshToken: 'bad-refresh' })
+  globalThis.window = { dispatchEvent: () => true }
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target.endsWith('/auth/refresh-token')) return jsonResponse(401, { detail: 'Invalid refresh token' })
+    return jsonResponse(401, { detail: 'expired' })
+  }
+
+  const result = await api.fetchSession()
+
+  assert.equal(result.status, 'unauthenticated')
+  assert.equal(api.hasAuthToken(), false)
+  assert.equal(store.has(TOKEN_KEY), false)
+  assert.equal(store.has(REFRESH_KEY), false)
+})
+
+test('predictDisease reports a temporary refresh failure as retryable and keeps the session', async () => {
+  api.setAuthTokens({ accessToken: 'expired', refreshToken: 'refresh-1' })
+  let refreshCalls = 0
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target.endsWith('/auth/refresh-token')) {
+      refreshCalls += 1
+      return jsonResponse(503, { detail: 'unavailable' })
+    }
+    return jsonResponse(401, { detail: 'expired' })
+  }
+
+  const file = new File([new Uint8Array([1, 2, 3])], 'leaf.jpg', { type: 'image/jpeg' })
+  await assert.rejects(
+    () => api.predictDisease(file),
+    (error) => error.code === 'AUTH_TRANSIENT' && /try again/i.test(error.message),
+  )
+
+  assert.equal(refreshCalls, 1)
+  assert.equal(api.hasAuthToken(), true)
+  assert.equal(store.get(REFRESH_KEY), 'refresh-1')
+})
+
+test('predictDisease reports an invalid refresh token as an expired session', async () => {
+  api.setAuthTokens({ accessToken: 'expired', refreshToken: 'bad-refresh' })
+  globalThis.window = { dispatchEvent: () => true }
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target.endsWith('/auth/refresh-token')) {
+      return jsonResponse(401, { detail: 'Invalid refresh token' })
+    }
+    return jsonResponse(401, { detail: 'expired' })
+  }
+
+  const file = new File([new Uint8Array([1, 2, 3])], 'leaf.jpg', { type: 'image/jpeg' })
+  await assert.rejects(
+    () => api.predictDisease(file),
+    (error) => error.code === 'SESSION_EXPIRED',
+  )
+
+  assert.equal(api.hasAuthToken(), false)
+  assert.equal(store.has(REFRESH_KEY), false)
+})
+
+test('fetchSession treats a 401 with no refresh token as unauthenticated', async () => {
+  api.setAuthTokens({ accessToken: 'expired', refreshToken: null })
+  globalThis.fetch = async () => jsonResponse(401, { detail: 'Invalid or expired token' })
+
+  const result = await api.fetchSession()
+
+  assert.equal(result.status, 'unauthenticated')
+})
+
+test('fetchSession treats a server error on /auth/me as transient', async () => {
+  api.setAuthTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+  globalThis.fetch = async () => jsonResponse(500, { detail: 'server error' })
+
+  const result = await api.fetchSession()
+
+  assert.equal(result.status, 'transient')
+  assert.equal(api.hasAuthToken(), true)
+})
+
 test('logoutSession revokes the refresh token and clears both local tokens', async () => {
   api.setAuthTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
   let seen = null

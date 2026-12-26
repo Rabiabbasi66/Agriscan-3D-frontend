@@ -15,10 +15,13 @@ separate; its own prediction route keeps using the original module.
 
 from __future__ import annotations
 
-import io
 import json
+import logging
+import os
 import time
-from contextlib import nullcontext
+
+# Safe checkpoint loading: torch.load(weights_only=True) allow-list.
+os.environ.setdefault("ULTRALYTICS_SAFE_LOAD", "1")
 
 # `spaces` exists only on Hugging Face Spaces (ZeroGPU). Guarded so app.py also
 # runs locally without ZeroGPU; the GPU decorator then behaves as a no-op.
@@ -31,14 +34,26 @@ except ImportError:
 
 import gradio as gr
 import torch
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps
 
-from disease_predictor import DiseasePredictor  # verbatim copy of backend module
+from disease_predictor import DiseasePredictor  # compact copy; names come from the checkpoint
 
 # Single global model instance — loaded once at Space startup, reused for every
 # request. ZeroGPU attaches/detaches the GPU inside the @spaces.GPU call, so the
 # model object must NOT be moved to CUDA at import time.
 predictor = DiseasePredictor()
+
+logger = logging.getLogger(__name__)
+
+# Same limits as the backend: 10 MB upload and a 25 MP decode guard.
+# The model input is small, so extra pixels only cost decode memory.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+# Same default as the backend: below this confidence the result abstains.
+CONFIDENCE_THRESHOLD = float(os.getenv("YOLO_CONFIDENCE_THRESHOLD", "0.40"))
+# Longest edge passed to the model (same bound as the backend preprocessing).
+MAX_INFERENCE_EDGE = 512
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -49,41 +64,58 @@ def _gpu_decorator():
 
 
 @_gpu_decorator()  # actual YOLO inference executes here (no-op off Spaces)
-def _yolo_infer(image_bytes: bytes):
+def _yolo_infer(image):
     """Run the existing classifier (CPU here, ZeroGPU GPU on Spaces)."""
     predictor.model.to(DEVICE)  # ZeroGPU: inside GPU context; CPU no-op locally
-    # Same input path as the backend DiseasePredictor.predict():
-    # bytes → PIL Image → model(image). (Raw bytes are NOT an accepted
-    # ultralytics source type — validated against ultralytics 8.3.56.)
-    image = Image.open(io.BytesIO(image_bytes))
-    results = predictor.model(image, verbose=False)
+    # Trained on 224 px inputs; same classifier call as the backend predictor
+    # (validated against the pinned ultralytics 8.4.254).
+    results = predictor.model(image, imgsz=224, verbose=False)
     probs = results[0].probs
     return int(probs.top1), float(probs.top1conf.item()), probs.data
 
 
-def predict(image):
-    """Gradio handler: image → structured prediction (existing result fields)."""
-    if image is None:
+def predict(image_path):
+    """Gradio handler: uploaded image file path → structured prediction."""
+    if not image_path:
         raise gr.Error("Please upload an image first.")
 
-    # Existing pipeline input: raw image bytes (backend predict() does
-    # Image.open(io.BytesIO(...)) internally).
-    buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    image_bytes = buf.getvalue()
+    # Enforce the upload limit on the original file BEFORE Pillow decodes it.
+    try:
+        upload_size = os.path.getsize(image_path)
+    except OSError:
+        raise gr.Error("Invalid image: cannot read the uploaded file.") from None
+    if upload_size > MAX_UPLOAD_BYTES:
+        raise gr.Error("Image is too large. Maximum size is 10 MB.")
+
+    # Match backend preprocessing: check the header size before decode, apply
+    # EXIF orientation, convert to RGB, and bound the decoded size.
+    try:
+        with Image.open(image_path) as source:
+            width, height = source.size
+            if width * height > MAX_IMAGE_PIXELS:
+                raise gr.Error("Image is too large. Use an image below 25 megapixels.")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+    except gr.Error:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise gr.Error("Image is too large. Use an image below 25 megapixels.") from exc
+    except Exception:
+        raise gr.Error("Invalid image: cannot decode the uploaded file.") from None
+    if max(image.size) > MAX_INFERENCE_EDGE:
+        image.thumbnail((MAX_INFERENCE_EDGE, MAX_INFERENCE_EDGE), Image.BILINEAR)
 
     start = time.perf_counter()
     try:
-        top_idx, top_conf, probs_data = _yolo_infer(image_bytes)
-    except UnidentifiedImageError as exc:
-        # Invalid/corrupt/unsupported image → clear error, never fake data.
-        raise gr.Error(f"Invalid image: cannot decode the uploaded file.") from exc
-    except Exception as exc:  # model/inference failure surfaced, never masked
-        raise gr.Error(f"Inference failed: {exc}") from exc
+        top_idx, top_conf, probs_data = _yolo_infer(image)
+    except Exception:
+        # Log details server-side; never return raw exception text publicly.
+        logger.exception("Inference failed")
+        raise gr.Error("Inference failed. Please try again later.") from None
     inference_time_ms = round((time.perf_counter() - start) * 1000, 2)
 
     result = _build_result(top_idx, top_conf)
     top5 = _build_top5(probs_data)
+    result["top_k"] = top5
 
     # Same envelope as the backend /api/v1/predict contract; the Space performs
     # no persistence by design (no MongoDB here).
@@ -98,16 +130,36 @@ def predict(image):
 
 
 def _build_result(top_idx: int, top_conf: float) -> dict:
-    """Existing backend result fields, built from REAL classifier output only."""
-    disease_name = predictor.class_names[top_idx]
-    crop, disease = predictor._parse_disease_name(disease_name)
+    """Backend result fields, built from REAL classifier output only.
+
+    Uses the backend's threshold and abstention semantics: below the threshold
+    the result carries detected=False and no disease label.
+    """
+    class_name = predictor.class_names[top_idx]
+    crop, disease = predictor._parse_disease_name(class_name)
+    detected = top_conf >= CONFIDENCE_THRESHOLD
+    if not detected:
+        crop, disease = "unknown", "No confident detection"
+    if detected and top_conf >= 0.80:
+        confidence_level = "high"
+    elif detected:
+        confidence_level = "medium"
+    else:
+        confidence_level = "low"
     return {
+        "detected": detected,
         "disease": disease,
         "crop": crop,
         "confidence": round(top_conf * 100, 2),
-        "is_healthy": "healthy" in disease.lower(),
-        "class_name": disease_name,
+        "is_healthy": detected and "healthy" in disease.lower(),
+        "class_name": class_name,
         "class_index": int(top_idx),
+        "confidence_threshold": round(CONFIDENCE_THRESHOLD * 100, 2),
+        "confidence_level": confidence_level,
+        "user_tip": (
+            None if detected else
+            "Confidence is low — try a closer, well-lit photo of a single leaf."
+        ),
     }
 
 
@@ -129,10 +181,14 @@ def build_ui():
         gr.Markdown(
             "## 🌱 AgriScan 3D — Crop Disease Classifier\n"
             "Upload a leaf image to classify crop disease with the trained "
-            "YOLOv8 model (38 PlantVillage classes)."
+            "YOLOv8 model (38 PlantVillage classes). Results below the 40% "
+            "confidence threshold abstain instead of naming a disease.\n\n"
+            "This Space runs a single-view classifier pass. The FastAPI "
+            "backend adds plant-domain rejection, a blur check, TTA and "
+            "multi-crop scoring."
         )
         with gr.Row():
-            image_in = gr.Image(type="pil", label="Leaf image")
+            image_in = gr.Image(type="filepath", label="Leaf image")
             with gr.Column():
                 result_json = gr.JSON(label="Prediction (structured result)")
                 top5_tbl = gr.Dataframe(
@@ -151,4 +207,4 @@ def build_ui():
 
 if __name__ == "__main__":
     demo = build_ui()
-    demo.launch(server_name="0.0.0.0", server_port=7860, show_error=True)
+    demo.launch(server_name="0.0.0.0", server_port=7860, show_error=False)

@@ -9,8 +9,8 @@ import AuthPanel from './AuthPanel';
 const PAGE_SIZE = 5;
 
 const statusTone = (isHealthy) => (isHealthy
-  ? { color: 'var(--neon-green)', border: 'rgba(57,255,20,0.3)', bg: 'rgba(57,255,20,0.1)' }
-  : { color: 'var(--neon-red)', border: 'rgba(255,48,48,0.3)', bg: 'rgba(255,48,48,0.1)' });
+  ? { color: 'var(--success)', border: 'var(--brand-line)', bg: 'var(--success-soft)' }
+  : { color: 'var(--danger)', border: 'var(--danger-line)', bg: 'var(--danger-soft)' });
 
 const formatDate = (iso) => {
   const d = new Date(iso);
@@ -25,14 +25,14 @@ function Detail({ label, value, mono = false }) {
   return (
     <div className="flex justify-between sm:justify-start sm:gap-3">
       <span
-        className="text-xs shrink-0"
-        style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.06em' }}
+        className="field-label shrink-0"
+        style={{ color: 'var(--muted-foreground)', fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: '10px', letterSpacing: '0.1em' }}
       >
         {label.toUpperCase()}
       </span>
       <span
         className="text-sm text-right sm:text-left break-all"
-        style={{ color: 'var(--term-text-mid)', ...(mono ? { fontFamily: 'JetBrains Mono, monospace' } : {}) }}
+        style={{ color: 'var(--foreground)', ...(mono ? { fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', wordBreak: 'break-all' } : {}) }}
       >
         {value || '—'}
       </span>
@@ -45,7 +45,7 @@ function HistoryRow({ item, details, onToggle, expanded, loadingDetails }) {
   // `detected` field.
   const undetected = item.detected === false
   const tone = undetected
-    ? { color: 'var(--icon-muted)', border: 'rgba(107,155,107,0.3)', bg: 'rgba(107,155,107,0.1)' }
+    ? { color: 'var(--muted-foreground)', border: 'var(--border)', bg: 'var(--surface-soft)' }
     : statusTone(item.is_healthy);
 
   return (
@@ -53,39 +53,30 @@ function HistoryRow({ item, details, onToggle, expanded, loadingDetails }) {
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-display font-700" style={{ color: 'var(--term-text)' }}>
+            <span className="font-display font-700" style={{ color: 'var(--foreground)', fontSize: '1.05rem' }}>
               {item.crop || '—'}
             </span>
-            <span className="text-xs" style={{ color: 'var(--icon-muted)' }}>·</span>
-            <span className="text-sm" style={{ color: 'var(--term-text-mid)' }}>{item.disease || '—'}</span>
+            <span className="text-xs" style={{ color: 'var(--muted-foreground)' }}>·</span>
+            <span className="text-sm" style={{ color: 'var(--muted-foreground)' }}>{item.disease || '—'}</span>
           </div>
-          <div className="text-xs mt-1" style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
+          <div className="meta-text mt-0.5" style={{ fontSize: '11.5px' }}>
             {formatDate(item.created_at)}
           </div>
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <div className="text-right">
-            <div className="font-display font-700" style={{ color: 'var(--neon-green)' }}>
+            <div className="font-display font-700" style={{ color: 'var(--primary)', fontSize: '1.05rem' }}>
               {typeof item.confidence === 'number' ? `${item.confidence.toFixed(1)}%` : '—'}
             </div>
-            <div
-              className="text-[10px]"
-              style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.08em' }}
-            >
+            <div className="field-label" style={{ fontSize: '9px', textAlign: 'right' }}>
               CONF
             </div>
           </div>
 
           <span
-            className="px-2 py-0.5 rounded text-[10px] font-600"
-            style={{
-              color: tone.color,
-              border: `1px solid ${tone.border}`,
-              background: tone.bg,
-              fontFamily: 'JetBrains Mono, monospace',
-              letterSpacing: '0.08em',
-            }}
+            className="pill"
+            style={{ color: tone.color, borderColor: tone.border, background: tone.bg }}
           >
             {undetected ? 'NO DETECTION' : item.is_healthy ? 'HEALTHY' : 'DISEASED'}
           </span>
@@ -93,8 +84,9 @@ function HistoryRow({ item, details, onToggle, expanded, loadingDetails }) {
           <button
             type="button"
             onClick={() => onToggle(item.id)}
-            className="px-3 py-1.5 rounded text-xs font-600 transition-all duration-200"
-            style={{ border: '1px solid rgba(57,255,20,0.3)', color: 'var(--neon-green)', letterSpacing: '0.06em' }}
+            aria-expanded={expanded}
+            className="btn btn-secondary"
+            style={{ padding: '7px 12px', fontSize: '11px', letterSpacing: '0.04em' }}
           >
             {expanded ? 'HIDE' : 'VIEW DETAILS'}
           </button>
@@ -102,9 +94,9 @@ function HistoryRow({ item, details, onToggle, expanded, loadingDetails }) {
       </div>
 
       {expanded && (
-        <div className="px-4 pb-4 pt-1 border-t" style={{ borderColor: 'var(--neon-green-dim)' }}>
+        <div className="px-4 pb-4 pt-4 border-t" style={{ borderColor: 'var(--border)', background: 'var(--surface-soft)' }}>
           {loadingDetails ? (
-            <p className="text-sm" style={{ color: 'var(--icon-muted)' }}>Loading details…</p>
+            <p className="meta-text">Loading details…</p>
           ) : details ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
               <Detail label="Crop" value={details.crop} />
@@ -124,7 +116,7 @@ function HistoryRow({ item, details, onToggle, expanded, loadingDetails }) {
               />
             </div>
           ) : (
-            <p className="text-sm" style={{ color: 'var(--neon-orange)' }}>
+            <p className="text-sm" style={{ color: 'var(--warning)', fontWeight: 600 }}>
               Details could not be loaded. Try again later.
             </p>
           )}
@@ -188,6 +180,19 @@ export default function PredictionHistory() {
     loadPage(1);
   }, [isLoggedIn, isRestoring, loadPage, resetDetails]);
 
+  // A completed scan is saved for signed-in users: reload the first page so
+  // the new row appears at once instead of on the next page reload.
+  useEffect(() => {
+    if (!isLoggedIn) return undefined;
+    const onScanComplete = () => {
+      resetDetails();
+      setPage(1);
+      loadPage(1);
+    };
+    window.addEventListener('agriscan:scan-complete', onScanComplete);
+    return () => window.removeEventListener('agriscan:scan-complete', onScanComplete);
+  }, [isLoggedIn, loadPage, resetDetails]);
+
   const handleToggle = useCallback(async (id) => {
     const requestId = ++detailRequestRef.current;
     if (expandedIdRef.current === id) {
@@ -214,54 +219,46 @@ export default function PredictionHistory() {
   }, [loadPage, resetDetails]);
 
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-6">
-        <h2 className="font-display font-700 tracking-widest" style={{ fontSize: '28px', color: 'var(--term-text)' }}>
-          PREDICTION HISTORY
-        </h2>
-        {pagination && (
-          <span
-            className="px-2 py-0.5 rounded text-[10px]"
-            style={{
-              border: '1px solid rgba(57,255,20,0.3)',
-              color: 'var(--neon-green)',
-              background: 'rgba(57,255,20,0.1)',
-              fontFamily: 'JetBrains Mono, monospace',
-              letterSpacing: '0.08em',
-            }}
-          >
-            {pagination.total} RECORDS
-          </span>
-        )}
+    <div className="py-12 md:py-14">
+      <div className="section-head">
+        <div className="section-head-row">
+          <div>
+            <span className="eyebrow">Your records</span>
+            <h2 className="section-title">Prediction History</h2>
+          </div>
+          {pagination && (
+            <span className="pill pill-success">{pagination.total} RECORDS</span>
+          )}
+        </div>
       </div>
 
       <AuthPanel />
 
       {status === 'signedOut' && (
         <div className="agri-card p-6 text-center">
-          <p className="font-display font-700 mb-1" style={{ color: 'var(--term-text)' }}>
+          <p className="font-display font-700 mb-1" style={{ color: 'var(--foreground)', fontSize: '1.15rem' }}>
             Sign in to view your prediction history.
           </p>
-          <p className="text-sm" style={{ color: 'var(--icon-muted)' }}>
+          <p className="meta-text">
             Your scans are saved and listed here once you are logged in.
           </p>
         </div>
       )}
 
       {status === 'loading' && (
-        <p className="text-sm" style={{ color: 'var(--icon-muted)' }}>Loading history…</p>
+        <p className="meta-text" role="status">Loading history…</p>
       )}
 
       {status === 'error' && (
         <div className="agri-card p-4">
-          <p className="text-sm" style={{ color: 'var(--neon-orange)' }}>
+          <p className="text-sm" style={{ color: 'var(--warning)', fontWeight: 600 }}>
             Could not load prediction history. Please try again later.
           </p>
           <button
             type="button"
             onClick={() => loadPage(page)}
-            className="mt-3 px-3 py-1.5 rounded text-xs font-600"
-            style={{ border: '1px solid rgba(57,255,20,0.3)', color: 'var(--neon-green)' }}
+            className="btn btn-secondary mt-3"
+            style={{ padding: '7px 12px', fontSize: '11px' }}
           >
             RETRY
           </button>
@@ -272,17 +269,17 @@ export default function PredictionHistory() {
         <>
           {history.length === 0 ? (
             <div className="agri-card p-6 text-center">
-              <p className="font-display font-700 mb-1" style={{ color: 'var(--term-text)' }}>
+              <p className="font-display font-700 mb-1" style={{ color: 'var(--foreground)', fontSize: '1.15rem' }}>
                 No predictions yet.
               </p>
-              <p className="text-sm" style={{ color: 'var(--icon-muted)' }}>
+              <p className="meta-text">
                 Run your first crop scan to see results here.
               </p>
               <button
                 type="button"
                 onClick={() => document.getElementById('image-scanner')?.scrollIntoView({ behavior: 'smooth' })}
-                className="mt-4 px-4 py-2 rounded font-display font-700 tracking-widest text-xs"
-                style={{ background: 'var(--neon-green)', color: 'var(--on-neon)', letterSpacing: '0.1em' }}
+                className="btn btn-primary mt-4 font-display"
+                style={{ padding: '9px 16px', fontSize: '12px', letterSpacing: '0.06em' }}
               >
                 START SCAN
               </button>
@@ -305,28 +302,20 @@ export default function PredictionHistory() {
                     type="button"
                     onClick={() => goToPage(page - 1)}
                     disabled={page <= 1}
-                    className="px-3 py-1.5 rounded text-xs font-600"
-                    style={{
-                      border: '1px solid rgba(57,255,20,0.3)',
-                      color: 'var(--neon-green)',
-                      opacity: page <= 1 ? 0.4 : 1,
-                    }}
+                    className="btn btn-secondary"
+                    style={{ padding: '7px 12px', fontSize: '11px', opacity: page <= 1 ? 0.4 : 1 }}
                   >
                     ← PREV
                   </button>
-                  <span className="text-xs" style={{ color: 'var(--icon-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
+                  <span className="field-value" style={{ fontSize: '11px', color: 'var(--muted-foreground)', fontWeight: 500 }}>
                     PAGE {page} / {pagination.total_pages}
                   </span>
                   <button
                     type="button"
                     onClick={() => goToPage(page + 1)}
                     disabled={page >= pagination.total_pages}
-                    className="px-3 py-1.5 rounded text-xs font-600"
-                    style={{
-                      border: '1px solid rgba(57,255,20,0.3)',
-                      color: 'var(--neon-green)',
-                      opacity: page >= pagination.total_pages ? 0.4 : 1,
-                    }}
+                    className="btn btn-secondary"
+                    style={{ padding: '7px 12px', fontSize: '11px', opacity: page >= pagination.total_pages ? 0.4 : 1 }}
                   >
                     NEXT →
                   </button>

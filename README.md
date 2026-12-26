@@ -119,7 +119,7 @@ flowchart TB
    - **Anonymous** → the same endpoint without a token; inference still runs, but the scan is not persisted (`saved_to_db: false`).
 4. **The AI result returns** — disease/class label, confidence, inference time, and (for persisted scans) the prediction ID and database status.
 5. **The frontend normalizes the response** (`normalizePrediction()`) into a uniform detection list, whatever the source.
-6. **React state updates**: the scan report renders the real detections, prediction history and field analytics refresh on their next load, and the normalized detections flow into `FarmViewer3D` as props.
+6. **React state updates**: the scan report renders the real detections, prediction history and field analytics refresh as soon as the scan completes, and the normalized detections flow into `FarmViewer3D` as props.
 7. **The 3D scene updates**: `FarmSceneController.setAiMarkers()` replaces the previous AI markers with markers for the new detections, projected through the drone's capture-time camera.
 8. **Interaction**: the user can click a report row or a 3D marker to cross-highlight, inspect label/confidence/position, and (when signed in) revisit the scan later from Prediction History.
 
@@ -130,14 +130,15 @@ flowchart TB
 | Property | Value |
 | --- | --- |
 | Model | **YOLOv8n-cls** (Ultralytics classification model, fine-tuned) |
-| Framework | Ultralytics `8.3.56` on PyTorch (CPU inference in the backend container) |
+| Framework | Ultralytics `8.4.254` on PyTorch (CPU inference in the backend container) |
 | Weights | `models/best.pt` in the backend repository (~2.9 MB) |
 | Task | **Single-image classification** — top-1 class + probability |
 | Classes | **38 crop/disease classes** from the PlantVillage label space (e.g. `Tomato___Early_blight`, `Corn_(maize)___healthy`) |
 | Training | `train_model.py` in the backend repo; dataset scripts pull the PlantVillage dataset |
-| Validation | **Field accuracy is not measured.** Earlier validation-split figures are not field accuracy, and the local validation folder (11,372 files) includes 496 PlantDoc field images added for a planned retrain; stored evaluation evidence is incomplete. Treat all validation numbers as provisional until a clean, reproducible evaluation is run. |
-| Output fields | `disease`, `crop`, `confidence` (0–100), `is_healthy`, `class_name`, `class_index` |
-| Thresholds | `YOLO_CONFIDENCE_THRESHOLD` (default `0.40`) in backend `config.py`; inference runs at `imgsz=224` (the model's trained input size) |
+| Validation | **Field accuracy is not measured.** Earlier validation-split figures are not field accuracy, and the local validation folder (11,372 files) includes 496 PlantDoc field images added for a planned retrain; stored evaluation evidence is incomplete. Treat all validation numbers as provisional until a clean, reproducible evaluation is run. See [`FIELD_TESTING_PLAN.md`](FIELD_TESTING_PLAN.md) for the field evaluation protocol and measurable criteria. |
+| Output fields | `detected`, `disease`, `crop`, `confidence` (0–100), `is_healthy`, `class_name`, `class_index`, `top_k`, `confidence_level`, `confidence_threshold`, `model_name`, `supported` |
+| Thresholds | `YOLO_CONFIDENCE_THRESHOLD` (default `0.40`) in backend `config.py`; inference runs at `imgsz=224` (the model's trained input size). Below the threshold the result abstains: `detected: false`, crop `unknown`, disease `No confident detection`. |
+| Integrity | SHA-256 checks are on by default for `models/best.pt`, `yolov8n-cls.pt` and `models/domain_guard.npz` (`MODEL_SHA256`, `PLANT_GATE_SHA256`, `DOMAIN_REFERENCE_SHA256`). Override after an approved retrain, or set a value to an empty string to disable that check. |
 
 **How the frontend interprets results**
 
@@ -171,14 +172,14 @@ All 3D code lives in `src/three/` as framework-agnostic modules; React only moun
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18, Vite 5 |
+| Frontend | React 18, Vite 8 |
 | 3D | Three.js 0.160 |
 | Styling | Tailwind CSS 3 + custom CSS design tokens |
 | Language | JavaScript (ES modules) |
 | AI serving | Ultralytics YOLOv8n-cls + DomainGuard (in-process in FastAPI) |
 | Backend | FastAPI, Uvicorn (Python 3.11) |
 | Database | MongoDB (Motor / pymongo, Atlas-ready) |
-| Auth | JWT (python-jose) + bcrypt password hashing |
+| Auth | JWT (PyJWT) + bcrypt password hashing |
 | Testing | pytest (backend) |
 | Containerization | Docker (backend, CPU-only PyTorch) |
 | Deployment | Vercel (frontend) · Docker or Modal (backend) |
@@ -404,6 +405,8 @@ Start the API **from the backend directory** (the trained model must be at `mode
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
+Set `ULTRALYTICS_SAFE_LOAD=1` (already set in the Docker image, Modal, and the Hugging Face Space) so `.pt` checkpoints load with `torch.load(weights_only=True)`. `MODEL_SHA256`, `PLANT_GATE_SHA256`, and `DOMAIN_REFERENCE_SHA256` default to the digests of the bundled files, so a SHA-256 check runs before each model file loads. Set a variable to an empty string to disable that check, or update it after an approved retrain.
+
 Note: the rate limiter is **single-worker only** — run one uvicorn worker, or swap in Redis before scaling out.
 
 ### Docker
@@ -425,7 +428,21 @@ The API then serves at `http://localhost:8000` (docs at `/docs`); set the fronte
 - **Backend (private, runtime):** `MONGODB_URI`, `MONGODB_DB_NAME`, `JWT_SECRET_KEY`, `ALLOWED_ORIGINS`, `CORS_ORIGIN_REGEX`, `MAX_UPLOAD_SIZE`, `YOLO_CONFIDENCE_THRESHOLD`, and optional integration keys. These are supplied through environment variables / container secrets and are **never** hardcoded in source.
 - `.env`, `.env.local`, and `backend/.env` are **gitignored**; only placeholder-only `.env.example` files are tracked.
 - Passwords are bcrypt-hashed; JWTs are signed with a configuration-provided secret and expire; prediction ownership is derived from the **verified JWT subject**, never from a client-supplied user ID.
+- Refresh tokens rotate on every refresh. Reusing an old refresh token revokes the whole session chain; this is intended replay protection. Two tabs that share the same stored refresh token can therefore sign each other out if they refresh at the same moment.
 - Never commit real credentials, MongoDB URIs, or API keys to either repository.
+- **Model files:** checkpoints load with `ULTRALYTICS_SAFE_LOAD=1` (safe `weights_only` loader). SHA-256 checks are enabled by default through `MODEL_SHA256`, `PLANT_GATE_SHA256`, and `DOMAIN_REFERENCE_SHA256`; set one to an empty string only when you intend to disable that check.
+- **Known advisory:** `Pillow 13.0.0` has one open advisory (`GHSA-rr9w-vmjp-9cg9`) in `ImageMath` division. This app does not use `ImageMath`. Replace Pillow when a fixed release is published.
+
+### Rotating a secret
+
+Rotate a secret at once if it may have leaked (commit, log, screenshot, shared file):
+
+1. **`JWT_SECRET_KEY`** — generate a new random value of at least 32 characters. Set it in the deployment environment or local untracked `backend/.env`, then restart the API. All existing access and refresh tokens stop working, so users sign in again.
+2. **`MONGODB_URI`** — change the database user password in MongoDB Atlas, put the new URI in the environment, then restart the API.
+3. **`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`** — create a new access key in IAM, replace the old key in the environment, restart, then deactivate and delete the old key.
+4. **`CLASSIFIER_API_KEY`** — issue a new key on the classifier service, update the environment, and restart the API.
+5. **Check the result** — confirm the new value is stored only in deployment secrets or local ignored `.env` files. Run `git status` and confirm no secret file is staged or untracked.
+6. **Old values** — remove the old value from every environment, CI secret, and deployment setting. Do not reuse it.
 
 ---
 
@@ -460,7 +477,7 @@ Current captures are stored in `screenshots/` (`final-scene.png`, `final-drone-z
 | Component | Platform | Status |
 | --- | --- | --- |
 | Frontend (this repo) | **Vercel** | ✅ Live — [https://agriscan-3d.vercel.app](https://agriscan-3d.vercel.app/) |
-| FastAPI backend + YOLOv8 | Docker image or **Modal** (`modal_app.py`) | Container build and runtime verified; see the backend README for current deployment details |
+| FastAPI backend + YOLOv8 | Docker image or **Modal** (`modal_app.py`) | Config is in the backend repo. A live Modal endpoint is reachable, but it runs an older build until redeployed. Docker build was not run in the local verification environment |
 
 The frontend is deployed by connecting this repository to Vercel (`npm run build`, output `dist/`, framework Vite). Set `VITE_API_BASE_URL` as a Vercel environment variable, and **redeploy** after changing it (Vite inlines it at build time). The backend's CORS is configuration-driven (`ALLOWED_ORIGINS` + optional `CORS_ORIGIN_REGEX`), so the Vercel domain can be allowed without code changes.
 
@@ -500,7 +517,7 @@ Stated openly, as project scope rather than failures:
 - **The AI model is a classifier.** It returns class + confidence per image — no bounding boxes — so the 3D markers cannot represent pixel-verified lesion positions.
 - **Marker positions are a documented virtual projection, not GPS.** Detections are mapped through a simulated nadir pinhole camera at the drone's capture position (with a deterministic survey-grid fallback). This is deterministic and consistent with the flight path, but it is **not** real geospatial ground truth — the UI labels it accordingly. Real GPS/telemetry integration would slot in behind the same `setAiMarkers()` API.
 - **The drone is virtual.** It simulates the survey workflow in the browser; it does not control physical hardware.
-- **Backend public deployment is pending.** The backend is Dockerized and verified, but signed-in features (history/analytics persistence) require the backend to be reachable from the deployed frontend; anonymous scanning works without it.
+- **Backend deployment needs a redeploy.** A live Modal endpoint is reachable, but it runs an older build than the current local code. Signed-in features (history/analytics persistence) need that backend redeployed from the current code; anonymous scanning works without it.
 - **PlantVillage scope.** Detection covers the crop/disease classes the model was trained on (38 PlantVillage classes); out-of-domain imagery yields lower-confidence predictions.
 
 ---

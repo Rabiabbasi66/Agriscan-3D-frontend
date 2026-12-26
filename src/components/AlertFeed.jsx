@@ -20,9 +20,9 @@ const NEW_ALERTS = [
 ]
 
 const SEVERITY_CONFIG = {
-  high: { color: 'var(--neon-red)', bg: 'rgba(255,48,48,0.1)', label: 'HIGH' },
-  medium: { color: 'var(--neon-orange)', bg: 'rgba(255,144,32,0.1)', label: 'MED' },
-  low: { color: 'var(--neon-green)', bg: 'rgba(57,255,20,0.1)', label: 'LOW' },
+  high: { color: 'var(--danger)', bg: 'var(--danger-soft)', label: 'HIGH' },
+  medium: { color: 'var(--warning)', bg: 'var(--warning-soft)', label: 'MED' },
+  low: { color: 'var(--success)', bg: 'var(--success-soft)', label: 'LOW' },
 }
 
 function getNow() {
@@ -57,21 +57,17 @@ export default function AlertFeed() {
   }, [])
 
   return (
-    <div className="agri-card h-full flex flex-col">
-      <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
+    <div className="agri-card h-full flex flex-col overflow-hidden">
+      <div className="px-5 py-4 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2.5">
-          <div className="w-2 h-2 rounded-full animate-blink" style={{ background: 'var(--neon-red)' }} />
-          <span className="font-display text-base font-600 tracking-wider" style={{ color: 'var(--foreground)' }}>
-            DETECTION FEED
+          <span className="w-2 h-2 rounded-full animate-blink shrink-0" style={{ background: 'var(--danger)' }} />
+          <span className="card-heading" style={{ letterSpacing: '0.04em', textTransform: 'uppercase', fontSize: '15px' }}>
+            Detection Feed
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.08em' }}>
-            YOLOv8
-          </span>
-          <div className="px-2 py-0.5 rounded-sm" style={{ background: 'rgba(255,200,60,0.1)', border: '1px solid rgba(255,200,60,0.3)' }} title="Simulated demo feed — not real field detections">
-            <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--neon-amber)', letterSpacing: '0.08em' }}>SIMULATED</span>
-          </div>
+          <span className="meta-text" style={{ fontSize: '11px' }}>YOLOv8</span>
+          <span className="pill pill-warning" title="Simulated demo feed — not real field detections">Simulated</span>
         </div>
       </div>
 
@@ -82,38 +78,33 @@ export default function AlertFeed() {
           return (
             <div
               key={alert.id}
-              className="rounded p-3 transition-all duration-500"
+              className="rounded-[10px] p-3 transition-all duration-500"
               style={{
-                background: isNew ? 'rgba(57,255,20,0.08)' : 'var(--secondary)',
-                border: `1px solid ${isNew ? 'rgba(57,255,20,0.4)' : 'var(--border)'}`,
-                transform: i === 0 && isNew ? 'scale(1.01)' : 'scale(1)',
+                background: isNew ? 'var(--brand-soft)' : 'var(--surface-soft)',
+                border: `1px solid ${isNew ? 'var(--brand-line)' : 'var(--border)'}`,
               }}
             >
               <div className="flex items-start justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <span
-                    className="px-1.5 py-0.5 rounded-sm text-xs font-bold shrink-0"
-                    style={{ background: cfg.bg, color: cfg.color, fontFamily: 'monospace', fontSize: '10px', letterSpacing: '0.06em' }}
+                    className="px-1.5 py-0.5 rounded-md shrink-0"
+                    style={{ background: cfg.bg, color: cfg.color, fontFamily: "'DM Sans', sans-serif", fontSize: '10px', fontWeight: 700, letterSpacing: '0.06em' }}
                   >
                     {cfg.label}
                   </span>
-                  <span className="font-semibold truncate" style={{ color: alert.disease === 'Healthy' ? 'var(--primary)' : 'var(--foreground)', fontSize: '13px' }}>
+                  <span className="font-semibold truncate" style={{ color: alert.disease === 'Healthy' ? 'var(--success)' : 'var(--foreground)', fontSize: '13px' }}>
                     {alert.disease}
                   </span>
                 </div>
-                <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.05em', flexShrink: 0 }}>
+                <span className="field-value" style={{ fontSize: '10px', color: 'var(--muted-foreground)', fontWeight: 500, letterSpacing: '0.02em', flexShrink: 0 }}>
                   {alert.time}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)' }}>
-                  {alert.sector}
-                </span>
-                <div className="flex items-center gap-1">
-                  <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)' }}>conf.</span>
-                  <span style={{ fontFamily: 'monospace', fontSize: '10px', color: alert.confidence > 95 ? 'var(--primary)' : 'var(--foreground)', fontWeight: 600 }}>
-                    {alert.confidence}%
-                  </span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="meta-text truncate" style={{ fontSize: '11.5px' }}>{alert.sector}</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="meta-text" style={{ fontSize: '11px' }}>conf.</span>
+                  <span className="field-value" style={{ fontSize: '11px', color: 'var(--foreground)' }}>{alert.confidence}%</span>
                 </div>
               </div>
             </div>
@@ -121,11 +112,11 @@ export default function AlertFeed() {
         })}
       </div>
 
-      <div className="px-5 py-3 flex items-center justify-between" style={{ borderTop: '1px solid var(--border)' }}>
-        <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>
+      <div className="px-5 py-3 flex items-center justify-between gap-3" style={{ borderTop: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+        <span className="meta-text" style={{ fontSize: '11.5px' }}>
           {alerts.length} events logged
         </span>
-        <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--primary)', letterSpacing: '0.06em' }}>
+        <span className="meta-text" style={{ fontSize: '11.5px', color: 'var(--primary)', fontWeight: 600 }}>
           avg confidence {(alerts.reduce((s, a) => s + a.confidence, 0) / alerts.length).toFixed(1)}%
         </span>
       </div>

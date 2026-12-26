@@ -13,8 +13,32 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createScene, createGround, createCrops, createDiseaseZones, createEnvironment } from './scene'
 import { createDrone } from './drone'
 import { getDronePositionInto, getDronePositionForPattern } from './dronePath'
-import { DRONE } from './config'
+import {
+  DRONE,
+  WEAK_GPU_PIXEL_BUDGET,
+  computePixelRatio,
+  estimateRenderPixels,
+  isWeakGpuRenderer,
+} from './config'
 import { createAiMarkerGroup, rebuildAiMarkers, updateAppearAnimations, setHighlightedMarker } from './aiMarkers'
+
+/** Short-lived probe context to read the GPU name before creating the renderer. */
+function detectGpuRendererName() {
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) return ''
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = ext
+      ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '')
+      : String(gl.getParameter(gl.RENDERER) || '')
+    const lose = gl.getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+    return name
+  } catch {
+    return ''
+  }
+}
 
 export default class FarmSceneController {
   /**
@@ -33,18 +57,25 @@ export default class FarmSceneController {
 
     // Low-power mode: weak GPUs / small devices get pixelRatio 1, no MSAA
     // and no shadow map — the scene stays smooth instead of thrashing.
-    // Auto-detected from cores + RAM hints; setQuality() can override.
+    // Auto-detected from cores/RAM, mobile width and the GPU name (a weak
+    // integrated GPU only drops to low power when its canvas is large);
+    // setQuality() can override.
+    this._weakGpu = isWeakGpuRenderer(detectGpuRendererName())
     this.lowQuality = this._detectLowPower()
 
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.lowQuality, alpha: false, powerPreference: this.lowQuality ? 'default' : 'high-performance' })
+    // MSAA is fixed when the context is created; remember whether it is active
+    // so later quality changes keep weak GPUs inside the measured pixel budget.
+    this._msaaActive = Boolean(this.renderer.getContext().getContextAttributes()?.antialias)
     this.renderer.setSize(W, H)
-    // Pixel-ratio clamp: 1 on low-power, 1.5 mobile, 2 desktop.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowQuality ? 1 : isMobile ? 1.5 : 2))
+    // Pixel-ratio clamp: 1 on low-power, 1.5 mobile, 2 desktop. Weak GPUs keep
+    // large canvases near a measured render-pixel budget.
+    this.renderer.setPixelRatio(this._computePixelRatio())
     // Soft PCF shadows + filmic tone mapping so metallic & composite drone materials
     // retain dynamic range and specular highlights without clipping.
     this.renderer.shadowMap.enabled = !this.lowQuality
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    // Shadows move slowly at most (4 Hz lighting tick below); don't re-render
+    // Shadows move slowly at most (15 Hz lighting tick below); don't re-render
     // the shadow map on every animation frame.
     this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.needsUpdate = true
@@ -97,7 +128,7 @@ export default class FarmSceneController {
     this._trailGeometry.setAttribute('position', new THREE.BufferAttribute(this._trailPositions, 3))
     this._trailLine = new THREE.Line(
       this._trailGeometry,
-      new THREE.LineBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.55 })
+      new THREE.LineBasicMaterial({ color: 0x00b4d8, transparent: true, opacity: 0.55 })
     )
     this._trailLine.frustumCulled = false
     this.scene.add(this._trailLine)
@@ -105,7 +136,7 @@ export default class FarmSceneController {
     // Camera footprint on the ground under the drone (nadir FOV proxy).
     this._footprint = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0x00b4d8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })
     )
     this._footprint.rotation.x = -Math.PI / 2
     this._footprint.position.y = 0.06
@@ -372,8 +403,7 @@ export default class FarmSceneController {
    */
   setQuality(low) {
     this.lowQuality = low === 'auto' ? this._detectLowPower() : Boolean(low)
-    const dpr = window.devicePixelRatio || 1
-    this.renderer.setPixelRatio(Math.min(dpr, this.lowQuality ? 1 : (this._isMobile ? 1.5 : 2)))
+    this.renderer.setPixelRatio(this._computePixelRatio())
     this.renderer.shadowMap.enabled = !this.lowQuality
     this.renderer.shadowMap.needsUpdate = true
   }
@@ -381,7 +411,26 @@ export default class FarmSceneController {
   _detectLowPower() {
     const cores = navigator.hardwareConcurrency || 8
     const memGB = navigator.deviceMemory || 8
-    return this._isMobile || cores <= 4 || memGB <= 4
+    if (this._isMobile || cores <= 4 || memGB <= 4) return true
+    if (!this._weakGpu) return false
+    return estimateRenderPixels(
+      this.container.clientWidth || 800,
+      this.container.clientHeight || 600,
+      window.devicePixelRatio || 1,
+    ) > WEAK_GPU_PIXEL_BUDGET
+  }
+
+  /** Pixel ratio for the current container size and detected device tier. */
+  _computePixelRatio() {
+    return computePixelRatio({
+      width: this.container.clientWidth || 800,
+      height: this.container.clientHeight || 600,
+      dpr: window.devicePixelRatio || 1,
+      lowQuality: this.lowQuality,
+      isMobile: this._isMobile,
+      weakGpu: this._weakGpu,
+      msaaActive: this._msaaActive,
+    })
   }
 
   /** Switch survey flight pattern: 'lissajous' | 'grid' | 'spiral' | 'crosshatch'. */
@@ -422,7 +471,7 @@ export default class FarmSceneController {
     ]
     return new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: 0xff9020, transparent: true, opacity: 0.45 })
+      new THREE.LineBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.5 })
     )
   }
 
@@ -444,7 +493,7 @@ export default class FarmSceneController {
     const geo = new THREE.BufferGeometry().setFromPoints(pts)
     return new THREE.Line(
       geo,
-      new THREE.LineBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.30 })
+      new THREE.LineBasicMaterial({ color: 0x8fbc8f, transparent: true, opacity: 0.45 })
     )
   }
 
@@ -834,6 +883,10 @@ export default class FarmSceneController {
     if (this._resizePending) return
     this._resizePending = true
     requestAnimationFrame(() => {
+      if (this._disposed) {
+        this._resizePending = false
+        return
+      }
       const W = this.container.clientWidth
       const H = this.container.clientHeight
       if (W === 0 || H === 0) {
@@ -848,8 +901,9 @@ export default class FarmSceneController {
 
       const isMobile = W < 768
       this._isMobile = isMobile
-      // Keep low-power pixel ratio (1) after a resize instead of forcing 1.5-2.
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowQuality ? 1 : isMobile ? 1.5 : 2))
+      // Recompute so low-power keeps ratio 1 and weak GPUs stay near the pixel
+      // budget when the window grows.
+      this.renderer.setPixelRatio(this._computePixelRatio())
       this.renderer.setSize(W, H)
       this.renderer.shadowMap.needsUpdate = true
       this._resizePending = false
@@ -863,6 +917,11 @@ export default class FarmSceneController {
   dispose() {
     if (this._disposed) return
     this._disposed = true
+
+    // Stop the async GLB loaders from adding new meshes to this scene after
+    // teardown (the scene stays their parent until explicitly removed).
+    if (this.cropGroup) this.cropGroup.userData.disposed = true
+    if (this.diseaseGroup) this.diseaseGroup.userData.disposed = true
 
     if (this._rafId !== null) {
       cancelAnimationFrame(this._rafId)

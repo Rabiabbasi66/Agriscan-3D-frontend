@@ -23,13 +23,13 @@ export default class ErrorBoundary extends React.Component {
           style={{ minHeight: minHeight || '160px', color: 'var(--muted-foreground)' }}
           role="alert"
         >
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" style={{ color: 'var(--warning)' }}>
             <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--foreground)' }}>
+          <div className="font-display" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--foreground)' }}>
             {title || 'This section could not load'}
           </div>
-          <div style={{ fontSize: '13px', maxWidth: '320px' }}>
+          <div style={{ fontSize: '13px', maxWidth: '340px', lineHeight: 1.6 }}>
             {fallbackMessage || 'Something went wrong in this section. The rest of the app still works.'}
           </div>
         </div>

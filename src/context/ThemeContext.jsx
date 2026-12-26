@@ -5,7 +5,7 @@ const ThemeContext = createContext(null)
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem('agriscan-theme') || 'dark'
+      return localStorage.getItem('agriscan-theme') || 'light'
     } catch {
       return 'dark'
     }

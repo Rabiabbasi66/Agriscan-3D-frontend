@@ -27,8 +27,8 @@ const LEAF_HEIGHT = 0.9
  */
 export function createScene() {
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(0x0a140d, 0.0075)
-  scene.background = new THREE.Color(0x080f0a)
+  scene.fog = new THREE.FogExp2(0x1a332c, 0.0085)
+  scene.background = new THREE.Color(0x1a332c)
 
   // 1. Natural daylight sky + deep foliage ground bounce
   const hemiLight = new THREE.HemisphereLight(0xcde3f7, 0x182a16, 0.75)
@@ -61,7 +61,7 @@ export function createScene() {
   scene.add(rimLight)
 
   // 5. Downward Inspection Scanner (SpotLight): Active multispectral sensor cone
-  const droneSpotLight = new THREE.SpotLight(0x39ff14, 4.0, 35, Math.PI / 5, 0.5, 2)
+  const droneSpotLight = new THREE.SpotLight(0x7ec8d4, 2.4, 35, Math.PI / 5, 0.5, 2)
   droneSpotLight.position.set(0, 10, 0)
   scene.add(droneSpotLight)
   scene.add(droneSpotLight.target)
@@ -72,7 +72,7 @@ export function createScene() {
   scene.add(droneFillLight)
 
   // 7. Green beacon / sensor point light
-  const droneLight = new THREE.PointLight(0x39ff14, 1.6, 20, 2)
+  const droneLight = new THREE.PointLight(0xc9dfc4, 1.1, 20, 2)
   droneLight.position.set(0, 8, 0)
   scene.add(droneLight)
 
@@ -95,13 +95,13 @@ export function createEnvironment(renderer) {
 
   // Smooth atmospheric sky dome gradient
   const sky = ctx.createLinearGradient(0, 0, 0, canvas.height)
-  sky.addColorStop(0.0, '#0a1628')   // Deep aerospace twilight zenith
-  sky.addColorStop(0.35, '#1e385c')  // Mid sky cool tone
-  sky.addColorStop(0.48, '#38bdf8')  // Horizon luminous atmospheric glow
-  sky.addColorStop(0.50, '#93c5fd')  // Sharp horizon line
-  sky.addColorStop(0.52, '#1e2920')  // Ground terrain horizon
-  sky.addColorStop(0.70, '#102213')  // Agricultural field bounce
-  sky.addColorStop(1.0, '#050c06')   // Deep ground nadir
+  sky.addColorStop(0.0, '#163044')
+  sky.addColorStop(0.35, '#4d7380')
+  sky.addColorStop(0.48, '#d5e4d4')
+  sky.addColorStop(0.50, '#c9dfc4')
+  sky.addColorStop(0.52, '#2E5A38')
+  sky.addColorStop(0.70, '#173D2B')
+  sky.addColorStop(1.0, '#102B20')
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, canvas.width, canvas.height)
 
@@ -148,12 +148,12 @@ export function createEnvironment(renderer) {
 export function createGround() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(FIELD_SIZE, FIELD_SIZE, 60, 60),
-    new THREE.MeshLambertMaterial({ color: 0x0c200c, wireframe: false })
+    new THREE.MeshLambertMaterial({ color: 0x2f6a3c, wireframe: false })
   )
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
 
-  const grid = new THREE.GridHelper(FIELD_SIZE, 30, 0x1a3a1a, 0x112211)
+  const grid = new THREE.GridHelper(FIELD_SIZE, 30, 0x8fbc8f, 0x245038)
   grid.position.y = 0.02
 
   return { ground, grid }
@@ -197,8 +197,8 @@ export function createCrops() {
   const standard = rows.filter(r => !r.healthy)
 
   const stalkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1.4, 6)
-  const stalkMat = new THREE.MeshLambertMaterial({ color: 0x1a6a18 })
-  const stalkMatHealthy = new THREE.MeshLambertMaterial({ color: 0x22a018 })
+  const stalkMat = new THREE.MeshLambertMaterial({ color: 0x2a6b28 })
+  const stalkMatHealthy = new THREE.MeshLambertMaterial({ color: 0x3d8c3a })
 
   const buildStalks = (list, material, y) => {
     if (list.length === 0) return null
@@ -231,7 +231,7 @@ export function createCrops() {
   loadModel('corn')
     .then((cornModel) => {
       // Memory safety: if the scene or cropGroup was unmounted while loading, abort and dispose
-      if (!cropGroup.parent) {
+      if (!cropGroup.parent || cropGroup.userData.disposed) {
         cornModel.traverse((node) => {
           if (node.geometry) node.geometry.dispose()
           if (node.material) {
@@ -281,8 +281,8 @@ export function createCrops() {
         return group
       }
 
-      const healthyCorn = buildCorn(healthy, 0x22a018)
-      const standardCorn = buildCorn(standard, 0x1a6a18)
+      const healthyCorn = buildCorn(healthy, 0x3d8c3a)
+      const standardCorn = buildCorn(standard, 0x2a6b28)
 
       // Swap only after the replacement exists, so the field is never empty.
       if (healthyCorn) cropGroup.add(healthyCorn)
@@ -343,7 +343,7 @@ export function createDiseaseZones() {
   loadModel('leaf')
     .then((leafModel) => {
       // Memory safety: if the scene or diseaseGroup was unmounted while loading, abort and dispose
-      if (!diseaseGroup.parent) {
+      if (!diseaseGroup.parent || diseaseGroup.userData.disposed) {
         leafModel.traverse((node) => {
           if (node.geometry) node.geometry.dispose()
           if (node.material) {
