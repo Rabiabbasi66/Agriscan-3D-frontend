@@ -78,7 +78,7 @@ export default function GreennessHeatmap({ src }) {
       />
       <div className="flex items-center gap-2 mt-2.5">
         <span className="meta-text" style={{ fontSize: '11px' }}>low</span>
-        <div style={{ flex: 1, height: 6, borderRadius: 999, background: 'linear-gradient(90deg, #DC4545, #F4D35E, #55A65A)' }} />
+        <div style={{ flex: 1, height: 6, borderRadius: 999, background: 'linear-gradient(90deg, #DC4545, #FF9F1C, #55A65A)' }} />
         <span className="meta-text" style={{ fontSize: '11px' }}>high</span>
       </div>
       <p className="meta-text" style={{ fontSize: '11.5px', marginTop: 8, lineHeight: 1.55 }}>

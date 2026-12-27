@@ -22,7 +22,7 @@ export const DISEASE_ZONES = [
 export const SEVERITY_HEX = {
   high: 0xdc4545,
   medium: 0xff9f1c,
-  low: 0xf4d35e,
+  low: 0x8fbc8f,
 }
 
 export const DRONE = {

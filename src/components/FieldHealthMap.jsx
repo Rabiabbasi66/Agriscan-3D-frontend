@@ -49,6 +49,7 @@ function healthColor(h) {
   }
   if (h > 0.35) {
     const t = Math.min(1, Math.max(0, (h - 0.35) / 0.35))
+    // Amber (#FF9F1C) to Leaf Green (#55A65A) — palette endpoints only.
     const r = Math.round(255 + t * (85 - 255))
     const g = Math.round(159 + t * (166 - 159))
     const b = Math.round(28 + t * (90 - 28))
@@ -84,7 +85,7 @@ function drawFieldLayer(ctx, W, H, field) {
     { cx: 5, cy: 4, r: 3, colorVar: '--danger', fallback: '#DC4545' },
     { cx: 20, cy: 10, r: 2.5, colorVar: '--warning', fallback: '#FF9F1C' },
     { cx: 8, cy: 13, r: 2, colorVar: '--danger', fallback: '#DC4545' },
-    { cx: 24, cy: 6, r: 1.8, colorVar: '--gold-light', fallback: '#F4D35E' },
+    { cx: 24, cy: 6, r: 1.8, colorVar: '--gold-light', fallback: '#8FBC8F' },
   ]
   patches.forEach(p => {
     const color = cssVar(p.colorVar, p.fallback)
@@ -328,7 +329,7 @@ export default function FieldHealthMap() {
       </div>
 
       <div className="agri-card p-1 relative overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-        <div className="relative" style={{ height: '340px' }}>
+        <div className="relative" style={{ height: 'clamp(220px, 46vw, 340px)' }}>
           <canvas
             ref={canvasRef}
             role="img"
@@ -377,7 +378,7 @@ export default function FieldHealthMap() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="field-label" style={{ fontSize: '9.5px' }}>HEALTH INDEX</span>
             <div className="flex items-center gap-1">
-              {['#DC4545', '#FF9F1C', '#F4D35E', '#55A65A', '#8FBC8F'].map((c, i) => (
+              {['#DC4545', '#FF9F1C', '#8FBC8F', '#55A65A', '#8FBC8F'].map((c, i) => (
                 <div key={i} className="w-5 h-2.5 rounded-sm" style={{ background: c }} />
               ))}
             </div>

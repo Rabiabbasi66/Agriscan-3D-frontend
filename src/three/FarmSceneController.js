@@ -22,6 +22,17 @@ import {
 } from './config'
 import { createAiMarkerGroup, rebuildAiMarkers, updateAppearAnimations, setHighlightedMarker } from './aiMarkers'
 
+/** Default orbit target and camera offset for the field overview. */
+const HOME_TARGET = new THREE.Vector3(0, 4, 0)
+const HOME_OFFSET = new THREE.Vector3(45, 34, 55)
+
+/** True on touch-first devices or narrow viewports (never based on canvas width). */
+function isMobileDevice() {
+  if (typeof window === 'undefined') return false
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches
+  return Boolean(coarse) || window.innerWidth < 768
+}
+
 /** Short-lived probe context to read the GPU name before creating the renderer. */
 function detectGpuRendererName() {
   try {
@@ -52,7 +63,7 @@ export default class FarmSceneController {
 
     const W = container.clientWidth || 800
     const H = container.clientHeight || 600
-    const isMobile = W < 768
+    const isMobile = isMobileDevice()
     this._isMobile = isMobile
 
     // Low-power mode: weak GPUs / small devices get pixelRatio 1, no MSAA
@@ -168,13 +179,11 @@ export default class FarmSceneController {
     this.rotors = rotors
     this.scene.add(this.droneGroup)
 
-    // Fit camera perspective to screen aspect ratio (wider FOV on portrait mobile screens)
-    const aspect = W / H
-    const initialFov = aspect < 1.0 ? 64 : 55
-    this.camera = new THREE.PerspectiveCamera(initialFov, aspect, 0.1, 500)
-    // On mobile portrait, position slightly further back so drone & field remain fully framed
-    const camDistMultiplier = aspect < 1.0 ? 1.25 : 1.0
-    this.camera.position.set(45 * camDistMultiplier, 38 * camDistMultiplier, 55 * camDistMultiplier)
+    // Camera gets a neutral starting FOV here; _applyResponsive() sets the real
+    // aspect, FOV and framing for the container shape (desktop / tablet / phone).
+    this.camera = new THREE.PerspectiveCamera(55, W / H, 0.1, 500)
+    this.camera.position.copy(HOME_TARGET).add(HOME_OFFSET)
+    this._framing = null
 
     // Smooth OrbitControls setup
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -185,13 +194,14 @@ export default class FarmSceneController {
     this.controls.maxDistance = 150
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04 // prevent camera flipping underground
     this.controls.minPolarAngle = 0.05
-    this.controls.target.set(0, 4, 0)
+    this.controls.target.copy(HOME_TARGET)
     this.controls.autoRotate = false
     this.controls.autoRotateSpeed = 0.4
-    this.controls.update()
 
     /** Camera mode: 'overview' (orbits field) or 'drone' (tracks drone) */
     this.cameraMode = 'overview'
+    // Responsive framing, touch rules and drone scale for the current container.
+    this._applyResponsive({ force: true })
 
     this.tDrone = 0
     this.pulseT = 0
@@ -306,6 +316,87 @@ export default class FarmSceneController {
   }
 
   /**
+   * Responsive framing values for the current container shape. Narrow/portrait
+   * containers pull the camera back and widen the vertical FOV so the whole
+   * field and the drone stay inside the frame.
+   * @private
+   */
+  _framingFor(width, height) {
+    const aspect = Math.max(0.4, (width || 800) / Math.max(1, height || 600))
+    const narrow = aspect < 1.05
+    const factor = narrow
+      ? Math.min(1.45, 1.22 + (1.05 - aspect) * 0.3)
+      : 1
+    return { aspect, factor, fov: narrow ? 60 : 55, narrow }
+  }
+
+  /** Default overview camera position for the current container shape. @private */
+  _homePosition(out = new THREE.Vector3()) {
+    const framing = this._framing || this._framingFor(this.container.clientWidth, this.container.clientHeight)
+    return out.copy(HOME_TARGET).addScaledVector(HOME_OFFSET, framing.factor)
+  }
+
+  /**
+   * Apply size-dependent camera, touch and drone-scale rules. Keeps the orbit
+   * target on the field, disables pan for touch input, maps one finger to
+   * rotate and two fingers to pinch-zoom, and re-frames the overview when the
+   * container switches between wide and narrow shapes.
+   * @private
+   */
+  _applyResponsive({ force = false } = {}) {
+    const W = this.container.clientWidth || 800
+    const H = this.container.clientHeight || 600
+    const framing = this._framingFor(W, H)
+    const prev = this._framing
+    this._framing = framing
+
+    this.camera.aspect = framing.aspect
+    this.camera.fov = framing.fov
+    this.camera.updateProjectionMatrix()
+
+    const touch = this._isMobile || framing.narrow
+    // Phones and narrow stages use a slightly larger drone so it reads clearly.
+    this.droneBaseScale = touch ? 1.35 : 1
+
+    // Touch scrolling: OrbitControls forces touch-action:none, which traps
+    // vertical page swipes inside the canvas. With pan-y the browser keeps
+    // vertical scroll (and fires pointercancel, which OrbitControls handles),
+    // while horizontal one-finger drags still rotate and two-finger pinch
+    // still zooms through the pointer handlers. Desktop keeps touch-action:none.
+    const canvas = this.renderer.domElement
+    canvas.style.touchAction = touch ? 'pan-y' : 'none'
+
+    if (this.controls) {
+      this.controls.enablePan = !touch
+      this.controls.rotateSpeed = touch ? 0.85 : 1
+      this.controls.zoomSpeed = touch ? 0.9 : 1
+      this.controls.maxDistance = 150 * framing.factor
+      if (touch) {
+        this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }
+      }
+    }
+
+    const tierChanged = !prev || prev.narrow !== framing.narrow
+    if (this.cameraMode === 'overview' && (force || tierChanged)) {
+      this._homePosition(this.camera.position)
+      if (this.controls) {
+        this.controls.target.copy(HOME_TARGET)
+        this.controls.update()
+      }
+    }
+
+    if (!force && tierChanged) {
+      const nextLow = this._detectLowPower()
+      if (nextLow !== this.lowQuality) {
+        this.lowQuality = nextLow
+        this.renderer.shadowMap.enabled = !nextLow
+        this.renderer.shadowMap.needsUpdate = true
+      }
+    }
+    return framing
+  }
+
+  /**
    * Switch camera mode: 'overview' (orbit field), 'drone' (chase/follow),
    * 'fpv' (drone-camera view), 'topdown' (map view).
    */
@@ -317,17 +408,19 @@ export default class FarmSceneController {
       this.controls.target.copy(this.droneGroup.position)
       // If camera is very far, pull in closer for a thrilling inspection view
       if (this.camera.position.distanceTo(this.droneGroup.position) > 40) {
+        const f = this._framing?.factor || 1
         this.camera.position.set(
-          this.droneGroup.position.x + 14,
-          this.droneGroup.position.y + 8,
-          this.droneGroup.position.z + 14
+          this.droneGroup.position.x + 14 * f,
+          this.droneGroup.position.y + 8 * f,
+          this.droneGroup.position.z + 14 * f
         )
       }
     } else if (mode === 'topdown') {
+      const f = this._framing?.factor || 1
       this.controls.target.set(0, 0, 0)
-      this.camera.position.set(0.01, 72, 0.01)
+      this.camera.position.set(0.01, 72 * f, 0.01)
     } else {
-      this.controls.target.set(0, 4, 0)
+      this.controls.target.copy(HOME_TARGET)
     }
     this.controls.update()
   }
@@ -336,8 +429,8 @@ export default class FarmSceneController {
   resetCamera() {
     this.cameraMode = 'overview'
     this.controls.enabled = true
-    this.controls.target.set(0, 4, 0)
-    this.camera.position.set(45, 38, 55)
+    this._homePosition(this.camera.position)
+    this.controls.target.copy(HOME_TARGET)
     this.controls.update()
   }
 
@@ -697,8 +790,9 @@ export default class FarmSceneController {
       this.droneGroup.position.z += Math.cos(nowMs * 0.0009 + this._windPhase * 1.3) * 0.045 * dtFactor
     }
 
-    // Subtle inspection scale on scroll
-    const scrollScale = 1 + this._smoothScrollProgress * 0.14
+    // Subtle inspection scale on scroll, with the responsive drone base size.
+    const baseScale = this.droneBaseScale || 1
+    const scrollScale = baseScale * (1 + this._smoothScrollProgress * 0.14)
     this.droneGroup.scale.set(scrollScale, scrollScale, scrollScale)
 
     const speed = flightDir.length()
@@ -895,14 +989,10 @@ export default class FarmSceneController {
       }
       const aspect = W / H
       this.camera.aspect = aspect
-      // Dynamic FOV: increase vertical FOV on tall portrait mobile screens so full field is visible
-      this.camera.fov = aspect < 1.0 ? 64 : 55
-      this.camera.updateProjectionMatrix()
 
-      const isMobile = W < 768
-      this._isMobile = isMobile
-      // Recompute so low-power keeps ratio 1 and weak GPUs stay near the pixel
-      // budget when the window grows.
+      // Framing first (updates _isMobile, FOV, camera position on tier change),
+      // then pixel ratio and canvas size for the new container dimensions.
+      this._applyResponsive()
       this.renderer.setPixelRatio(this._computePixelRatio())
       this.renderer.setSize(W, H)
       this.renderer.shadowMap.needsUpdate = true

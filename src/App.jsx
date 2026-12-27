@@ -27,44 +27,23 @@ const requiredModelsPromise = Promise.resolve()
 
 function HeroSection({ detections = null, selectedDetectionId = null, onDetectionSelect = null, scrollProgressRef = null, sceneControllerRef = null, flightPattern = 'lissajous', missionSpeed = null, missionRunning = null, missionAltitude = null, missionCaptureInterval = null, onSceneReady = null, onMissionRunningChange = null }) {
   return (
-    <div className="hero-wrapper" id="overview">
-      <div className="absolute inset-0" style={{ paddingTop: 68 }}>
-        <ErrorBoundary title="3D view could not load" fallbackMessage="Your browser may not support WebGL, or the graphics driver failed. The rest of the app still works." minHeight="320px">
-          <FarmViewer3D
-            detections={detections}
-            selectedDetectionId={selectedDetectionId}
-            onSelectionChange={onDetectionSelect}
-            scrollProgressRef={scrollProgressRef}
-            sceneControllerRef={sceneControllerRef}
-            flightPattern={flightPattern}
-            missionSpeed={missionSpeed}
-            missionRunning={missionRunning}
-            missionAltitude={missionAltitude}
-            missionCaptureInterval={missionCaptureInterval}
-            onSceneReady={onSceneReady}
-            onMissionRunningChange={onMissionRunningChange}
-          />
-        </ErrorBoundary>
-      </div>
-
-      <div
-        className="relative z-10 flex flex-col justify-end h-full pb-[clamp(76px,13vh,112px)] sm:pb-28 px-4 md:px-8 pointer-events-none container-center hero-content"
-      >
-        <div className="hero-copy hero-enter hero-enter-2 pointer-events-auto">
-          <div className="hero-kicker hero-enter hero-enter-1">
+    <section className="hero-x" id="overview" aria-labelledby="hero-title">
+      <div className="container-center hero-x-inner">
+        <div className="hero-copy hero-enter hero-enter-1">
+          <div className="hero-kicker">
             <i className="animate-blink" />
             AI-powered crop monitoring
           </div>
 
-          <h1 className="hero-title">
+          <h1 className="hero-title" id="hero-title">
             AGRI<span>SCAN</span> 3D
           </h1>
 
-          <p className="hero-lead hero-enter hero-enter-3">
+          <p className="hero-lead hero-enter hero-enter-2">
             Virtual drone flyover with YOLOv8 AI disease detection. Pinpoint crop pathologies mapped directly to 3D field coordinates.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 hero-enter hero-enter-4">
+          <div className="hero-actions hero-enter hero-enter-3">
             <button
               className="hero-cta"
               onClick={() => document.getElementById('image-scanner')?.scrollIntoView({ behavior: 'smooth' })}
@@ -75,16 +54,49 @@ function HeroSection({ detections = null, selectedDetectionId = null, onDetectio
               VIEW ANALYTICS
             </a>
           </div>
+
+          <ul className="hero-facts hero-enter hero-enter-4">
+            <li>
+              <strong>YOLOv8</strong>
+              <span>Disease detection</span>
+            </li>
+            <li>
+              <strong>Three.js</strong>
+              <span>Live 3D field</span>
+            </li>
+            <li>
+              <strong>38 classes</strong>
+              <span>PlantVillage crops</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="hero-visual hero-enter hero-enter-2">
+          <div className="hero-stage">
+            <ErrorBoundary title="3D view could not load" fallbackMessage="Your browser may not support WebGL, or the graphics driver failed. The rest of the app still works." minHeight="320px">
+              <FarmViewer3D
+                detections={detections}
+                selectedDetectionId={selectedDetectionId}
+                onSelectionChange={onDetectionSelect}
+                scrollProgressRef={scrollProgressRef}
+                sceneControllerRef={sceneControllerRef}
+                flightPattern={flightPattern}
+                missionSpeed={missionSpeed}
+                missionRunning={missionRunning}
+                missionAltitude={missionAltitude}
+                missionCaptureInterval={missionCaptureInterval}
+                onSceneReady={onSceneReady}
+                onMissionRunningChange={onMissionRunningChange}
+              />
+            </ErrorBoundary>
+          </div>
+          <p className="hero-stage-caption">
+            <span className="hero-stage-caption-desktop">Drag to rotate the 3D field · Scroll or pinch to zoom</span>
+            <span className="hero-stage-caption-touch">Swipe sideways to rotate · Swipe up or down to scroll the page · Pinch to zoom</span>
+          </p>
         </div>
       </div>
-
-      <div className="hidden sm:flex absolute bottom-12 left-1/2 -translate-x-1/2 z-10 flex-col items-center gap-2 pointer-events-none opacity-60">
-        <div className="w-px h-8" style={{ background: 'linear-gradient(to bottom, transparent, var(--primary))' }} />
-        <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10px', fontWeight: 650, color: 'var(--muted-foreground)', letterSpacing: '0.14em' }}>
-          SCROLL TO EXPLORE
-        </span>
-      </div>
-    </div>
+    </section>
   )
 }
 

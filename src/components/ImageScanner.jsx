@@ -5,20 +5,20 @@ import GreennessHeatmap from './GreennessHeatmap';
 const SEV_COLOR = {
   high: 'var(--danger)',
   medium: 'var(--warning)',
-  low: 'var(--warning)',
+  low: 'var(--gold-light)',
   healthy: 'var(--success)',
 };
 
 const SEV_VAR = {
   high: '--danger',
   medium: '--warning',
-  low: '--warning',
+  low: '--gold-light',
   healthy: '--success',
 };
 const SEV_FALLBACK = {
   high: '#DC4545',
   medium: '#FF9F1C',
-  low: '#FF9F1C',
+  low: '#8FBC8F',
   healthy: '#55A65A',
 };
 
