@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import SectionHeader from './SectionHeader'
 
 const FIELD_ROWS = 18
 const FIELD_COLS = 28
@@ -320,13 +321,11 @@ export default function FieldHealthMap() {
 
   return (
     <section className="py-12 md:py-16" id="field-map">
-      <div className="section-head">
-        <span className="eyebrow">Field map</span>
-        <h2 className="section-title">2D Crop Health Overview</h2>
-        <p className="section-lead">
-          Top-down simulated health map — hover cells to inspect. Green dot tracks the virtual drone position.
-        </p>
-      </div>
+      <SectionHeader
+        label="Field map"
+        title="2D Crop Health Overview"
+        description="Top-down simulated health map — hover cells to inspect. Green dot tracks the virtual drone position."
+      />
 
       <div className="agri-card p-1 relative overflow-hidden" style={{ border: '1px solid var(--border)' }}>
         <div className="relative" style={{ height: 'clamp(220px, 46vw, 340px)' }}>

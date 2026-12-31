@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import AlertFeed from './AlertFeed'
+import SectionHeader from './SectionHeader'
 
 // Crops the deployed classifier actually knows (PlantVillage classes).
 // Wheat/Rice/Cotton/Sugarcane are intentionally absent — the model cannot
@@ -58,10 +59,11 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
 
   return (
     <section className="py-10 md:py-12" id="detections">
-      <div className="section-head">
-        <span className="eyebrow">Mission control</span>
-        <h2 className="section-title">Scan Configuration &amp; Detections</h2>
-      </div>
+      <SectionHeader
+        label="Mission control"
+        title="Scan Configuration & Detections"
+        description="Configure the virtual drone flight — altitude, speed, pattern and capture interval — and watch live survey coverage and the detection breakdown below."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="agri-card panel-ink p-5 flex flex-col gap-5">

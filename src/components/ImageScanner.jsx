@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { predictDisease, normalizePrediction } from '../services/api';
 import GreennessHeatmap from './GreennessHeatmap';
+import SectionHeader from './SectionHeader';
 
 const SEV_COLOR = {
   high: 'var(--danger)',
@@ -389,14 +390,11 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
   return (
     <section className="py-12 md:py-14" id="image-scan">
       <p className="sr-only" role="status" aria-live="polite">{scanAnnouncement}</p>
-      <div className="section-head">
-        <span className="eyebrow">AI image analysis</span>
-        <h2 className="section-title">Scan Drone or Mobile Images</h2>
-        <p className="section-lead">
-          Upload a photo from your drone or phone. YOLOv8 classifies the leaf and returns
-          the most likely crop disease with a confidence score.
-        </p>
-      </div>
+      <SectionHeader
+        label="AI image analysis"
+        title="Scan Drone or Mobile Images"
+        description="Upload a photo from your drone or phone. YOLOv8 classifies the leaf and returns the most likely crop disease with a confidence score."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <div className="lg:col-span-2 flex flex-col gap-4">

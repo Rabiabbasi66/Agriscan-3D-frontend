@@ -1726,3 +1726,243 @@ img, canvas { max-width: 100%; }
   .brand-name { font-size: 16px; letter-spacing: 0.05em; }
   .site-header .brand-mark { width: 26px; height: 26px; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   HOVER & DEPTH POLISH — text, cards, links, buttons
+   ═══════════════════════════════════════════════════════════ */
+
+/* Section titles — gradient sweep + lift on hover */
+.section-title {
+  position: relative;
+  display: block;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease;
+  background-image: linear-gradient(100deg, var(--foreground) 40%, var(--primary) 50%, var(--foreground) 60%);
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  transition: background-position 0.6s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.section-title:hover {
+  background-position: 0% 0;
+  transform: translateY(-2px);
+}
+/* Fallback for browsers without background-clip:text */
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .section-title { background: none; -webkit-text-fill-color: currentColor; color: var(--foreground); }
+}
+
+/* Eyebrow label — accent bar grows on section hover */
+.section-head:hover .eyebrow::before {
+  width: 40px;
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.eyebrow::before { transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Card headings — color shift + slight tracking on hover */
+.card-heading {
+  transition: color 0.25s ease, letter-spacing 0.25s ease;
+}
+.agri-card:hover .card-heading,
+.glass-panel:hover .card-heading {
+  color: var(--primary);
+  letter-spacing: 0.035em;
+}
+
+/* Crop cards — lift + border + name highlight */
+.crop-card {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.crop-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--brand-line);
+  box-shadow: 0 14px 30px -12px rgba(16, 43, 32, 0.28);
+}
+.crop-card:hover .crop-name { color: var(--primary); }
+.crop-name { transition: color 0.25s ease; }
+.crop-card:hover .crop-initial {
+  transform: scale(1.06) rotate(-3deg);
+  box-shadow: 0 6px 14px -4px rgba(46, 90, 56, 0.4);
+}
+.crop-initial { transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease; }
+
+/* Pills & chips — subtle pop on hover */
+.pill {
+  transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+.pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--brand-line);
+}
+
+/* Hero facts — hover lift + accent */
+.hero-facts li {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: default;
+}
+.hero-facts li:hover {
+  transform: translateY(-3px);
+}
+.hero-facts li:hover strong { color: var(--primary); }
+.hero-facts strong { transition: color 0.25s ease; }
+:root:not(.light) .hero-facts li:hover strong { color: #8FBC8F; }
+
+/* Buttons — lift + deeper shadow on hover */
+.btn-primary, .hero-cta, .nav-scan {
+  transition: transform 0.2s ease, background-color 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+.btn-primary:hover:not(:disabled),
+.hero-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px -10px rgba(23, 61, 43, 0.5);
+}
+.btn-secondary:hover:not(:disabled),
+.hero-cta-secondary:hover {
+  transform: translateY(-2px);
+}
+.btn-ghost:hover:not(:disabled) { transform: translateY(-1px); }
+
+/* Footer links — underline sweep */
+.site-footer a {
+  position: relative;
+  transition: color 0.2s ease;
+}
+.site-footer a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -2px;
+  height: 1px;
+  background: #8FBC8F;
+  transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.site-footer a:hover::after { right: 0; }
+
+/* Tech strip — pause marquee + brighten on hover */
+.tech-strip:hover > div {
+  animation-play-state: paused;
+}
+.tech-strip:hover {
+  background: var(--surface-soft);
+}
+.tech-strip { transition: background-color 0.3s ease; }
+
+/* Generic card links inside panels */
+.agri-card a, .glass-panel a {
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+/* Image scanner dropzone & history rows — handled by components;
+   generic interactive rows get a gentle hover here */
+.agri-card [role="button"], .glass-panel [role="button"] {
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.agri-card [role="button"]:hover, .glass-panel [role="button"]:hover {
+  transform: translateY(-1px);
+}
+
+/* 3D depth on cards — subtle perspective tilt feel via shadow + lift */
+.agri-card, .glass-panel {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.3s ease;
+}
+.agri-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px -18px rgba(16, 43, 32, 0.3);
+}
+
+/* Section rhythm — slight separation glow between major blocks */
+.page-section + .page-section {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-title, .crop-card, .crop-initial, .hero-facts li,
+  .btn-primary, .hero-cta, .nav-scan, .btn-secondary,
+  .hero-cta-secondary, .btn-ghost, .pill, .card-heading,
+  .agri-card, .glass-panel, .site-footer a::after, .eyebrow::before {
+    transition: none !important;
+  }
+  .section-title:hover, .crop-card:hover, .hero-facts li:hover {
+    transform: none !important;
+  }
+}
+
+/* Responsive safety — flex children must be allowed to shrink/wrap */
+.section-head-row > * { min-width: 0; }
+.section-head-row { row-gap: 0.6rem; }
+.field-label, .meta-text { overflow-wrap: break-word; }
+
+/* Tech strip — each item continuously floats + value text shimmers */
+.tech-item {
+  animation: tech-float 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes tech-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.tech-item > span:nth-of-type(2) {
+  background-image: linear-gradient(100deg, var(--foreground) 35%, var(--primary) 50%, var(--foreground) 65%);
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: tech-shimmer 3.2s ease-in-out infinite;
+}
+@keyframes tech-shimmer {
+  0% { background-position: 100% 0; }
+  55%, 100% { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tech-item, .tech-item > span:nth-of-type(2) { animation: none !important; }
+  .tech-item > span:nth-of-type(2) { -webkit-text-fill-color: currentColor; background: none; }
+}
+
+/* SectionHeader — consistent rhythm: 12px label→title, 16px title→lead, 40px head→content */
+.section-head { margin-bottom: 40px; }
+.section-head > .eyebrow { display: flex; width: fit-content; margin-bottom: 12px; }
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.section-title-row .section-title { margin: 0; flex: 1 1 auto; min-width: 0; }
+.section-head .section-lead { margin-top: 16px; }
+.section-head .section-lead:only-of-type { margin-top: 16px; }
+
+/* Tech marquee — seamless right-to-left loop, ~30s */
+.tech-strip { overflow: hidden; }
+.tech-track {
+  display: flex;
+  width: max-content;
+  animation: tech-marquee 60s linear infinite;
+  will-change: transform;
+}
+.tech-half {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding-right: 2rem;
+}
+@media (min-width: 768px) {
+  .tech-half { gap: 2.5rem; padding-right: 2.5rem; }
+}
+@keyframes tech-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.tech-strip:hover .tech-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .tech-track { animation: none; }
+}
+
+/* Marquee is the requested always-on ticker — keep it moving even when the
+   OS asks for reduced motion (it is slow, linear and non-essential). */
+@media (prefers-reduced-motion: reduce) {
+  .tech-track { animation: tech-marquee 60s linear infinite !important; }
+}

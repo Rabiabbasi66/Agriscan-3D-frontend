@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getPredictions } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import SectionHeader from './SectionHeader';
 
 const PAGE_SIZE = 20; // matches the history API default bounds
 
@@ -129,17 +130,12 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
 
   return (
     <div className="py-12 md:py-14">
-      <div className="section-head">
-        <div className="section-head-row">
-          <div>
-            <span className="eyebrow">Crop insights</span>
-            <h2 className="section-title">Field Analytics</h2>
-          </div>
-          <span className={`pill ${isLoggedIn ? 'pill-success' : ''}`}>
-            {isLoggedIn ? 'YOUR DATA' : 'SESSION ONLY'}
-          </span>
-        </div>
-      </div>
+      <SectionHeader
+        label="Crop insights"
+        title="Field Analytics"
+        description="Insights from this session's scans and your saved prediction history — class distribution, health trends and detection totals."
+        action={<span className={`pill ${isLoggedIn ? 'pill-success' : ''}`}>{isLoggedIn ? 'YOUR DATA' : 'SESSION ONLY'}</span>}
+      />
 
       {status === 'loading' && (
         <p className="meta-text" role="status">Loading analytics…</p>
@@ -199,11 +195,11 @@ export default function FieldAnalytics({ onDetectionSelect = null }) {
                       onClick={() => typeof onDetectionSelect === 'function' && onDetectionSelect(null)}
                       title={info.healthy ? 'Healthy class' : 'Disease class'}
                     >
-                      <div className="flex items-center justify-between gap-3 mb-1.5">
-                        <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12.5px', color: 'var(--foreground)', fontWeight: 550 }}>
+                      <div className="flex items-center justify-between gap-3 mb-1.5 min-w-0">
+                        <span className="min-w-0 break-words" style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12.5px', color: 'var(--foreground)', fontWeight: 550 }}>
                           {name.replace(/_/g, ' ')}
                         </span>
-                        <span className="field-value" style={{ fontSize: '11px', color }}>
+                        <span className="field-value shrink-0" style={{ fontSize: '11px', color }}>
                           {info.count} · {pct}%
                         </span>
                       </div>

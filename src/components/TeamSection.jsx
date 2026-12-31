@@ -1,22 +1,27 @@
 import React, { useRef, useState, useCallback } from 'react'
 import { MotionConfig, motion, useMotionValue, useTransform, useSpring } from 'framer-motion'
+import SectionHeader from './SectionHeader'
 
 const TEAM = [
   {
   name: 'Talal Yousaf',
   role: 'Frontend Developer',
-  focus: 'React.js · API Integration · Responsive UI',
+  focus: 'React.js · UI · API Integration · Responsive Design',
 
-  bio: 'Builds the complete frontend application by integrating FastAPI APIs, authentication, AI prediction results, the Disease Advisor chat, interactive dashboards, and responsive interfaces that allow farmers to upload drone images, monitor crop health, and visualize disease analysis in real time.',
+  bio: 'Builds the complete frontend application: React UI for the 3D farm view, virtual drone mission controls, AI image scanner and scan report, prediction history, field analytics, authentication screens, and responsive layouts for mobile and desktop. Integrates all FastAPI endpoints and presents AI prediction results to farmers in real time.',
 
   skills: [
     'React.js',
     'JavaScript',
     'HTML5',
     'CSS3',
+    'Tailwind CSS',
     'Responsive Design',
-    'Disease Advisor Chat UI',
-    'English/Urdu Localization'
+    'REST APIs',
+    'JWT Authentication',
+    'English/Urdu Localization',
+    'Vite',
+    'Vercel'
   ],
 
   avatar: 'TY',
@@ -24,13 +29,18 @@ const TEAM = [
 
   tasks: [
     'React UI Development',
+    '3D Farm View UI',
+    'Drone Mission Controls UI',
+    'AI Image Scanner & Report',
+    'English/Urdu Localization',
     'FastAPI API Integration',
-    'Authentication',
-    'Image Upload',
-    'Dashboard',
+    'Authentication Screens',
+    'Prediction History UI',
+    'Field Analytics Dashboard',
+    'Supported Crops Page',
     'Results Visualization',
     'Responsive Design',
-    'Disease Advisor Chat'
+    'Frontend Deployment (Vercel)'
   ],
 
   img: '/team/talal-frontend.jpg',
@@ -38,40 +48,51 @@ const TEAM = [
   {
   name: 'Seemab Jadoon',
   role: '3D Visualization Engineer',
-  focus: 'Three.js · WebGL · 3D Farm Visualization',
-  bio: 'Designs and develops the interactive 3D farm visualization system using Three.js and WebGL. Responsible for terrain rendering, realistic lighting, camera controls, field visualization, and performance optimization to deliver an immersive crop monitoring experience.',
+  focus: 'Three.js · WebGL · Drone Simulation · 3D Farm',
+  bio: 'Designs and develops the entire interactive 3D farm and virtual drone system using Three.js and WebGL. Responsible for the low-poly farm scene and GLB model pipeline, terrain and field rendering, realistic lighting and shadows, the simulated drone with four flight patterns (Lissajous, grid, spiral, crosshatch), mission HUD with live telemetry, camera views (overview, chase, drone-cam, top-down), survey coverage tracking, AI disease markers projected from the virtual nadir camera, the 2D crop-health map, minimap, and weak-GPU performance optimization for an immersive crop monitoring experience.',
   skills: [
     'Three.js',
     'WebGL',
     'GLSL Shaders',
     '3D Rendering',
-    'Terrain Generation',
+    'GLB Model Loading',
+    'Terrain & Field Generation',
     'Lighting & Shadows',
+    'Drone Path Planning',
+    'Camera Systems',
+    'HUD & Telemetry',
+    'Coverage Tracking',
     'Animation',
     'Performance Optimization'
   ],
   avatar: 'SJ',
+  img: null,
   color: 'var(--info)',
   tasks: [
-    '3D farm terrain',
-    'Field visualization',
-    'Camera controls',
+    '3D farm terrain & field visualization',
+    'GLB model loading pipeline',
+    'Virtual drone simulation',
+    'Flight patterns (grid, spiral, crosshatch, Lissajous)',
+    'Mission controls & pause/resume',
+    'Camera views (overview, chase, drone-cam, top-down)',
+    'Survey coverage & mission HUD',
     'Lighting & shadows',
-    'WebGL rendering',
-    '3D animations',
-    'Performance optimization',
+    'AI disease markers in 3D',
+    '2D crop-health map & minimap',
+    'WebGL rendering & shaders',
+    'Weak-GPU performance optimization',
     'Interactive 3D environment'
   ],
-  img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120&h=120&fit=crop&auto=format',
+
 },
  {
   name: 'Fazal -E- Rabbi Abbasi',
 
   role: 'Lead Backend & AI Engineer',
 
-  focus: 'FastAPI · AI · Computer Vision · Cloud',
+  focus: 'FastAPI · AI/ML · RAG · Cloud · DevOps',
 
-  bio: 'Lead developer of the AgriScan 3D backend and AI infrastructure. Responsible for designing scalable FastAPI REST APIs, implementing secure JWT authentication and role-based authorization, designing MongoDB Atlas databases, developing the AI processing pipeline, integrating computer vision for crop disease detection, performing NDVI vegetation analysis, training and deploying YOLOv8 models, building the RAG Disease Advisor chatbot (knowledge base, embeddings, Gemini LLM, Urdu/English support), generating automated PDF reports, integrating AWS S3 cloud storage, enabling drone image processing, supporting 3D crop visualization, and deploying the complete backend infrastructure for production.',
+  bio: 'Lead developer of the AgriScan 3D backend, AI and deployment infrastructure. Responsible for scalable FastAPI REST APIs, secure JWT authentication and role-based authorization, MongoDB Atlas database design (including vector search for RAG), the full AI pipeline: YOLOv8n-cls crop disease classifier (38 PlantVillage classes) training, domain gate validation, NDVI vegetation analysis, drone image processing, the RAG Disease Advisor chatbot (knowledge base curation, Gemini embeddings, vector retrieval, Gemini LLM answers, dose guard, English/Urdu glossary, evaluation suite), PDF report generation, AWS S3 storage, optional Celery/Redis pipeline, Docker and Modal production deployment, and system integration with the frontend and 3D modules.',
 
   skills: [
     'Python',
@@ -100,6 +121,7 @@ const TEAM = [
     'Modal',
     'Docker',
     'Vercel',
+    'CI/CD',
     'AI Model Deployment'
   ],
 
@@ -126,10 +148,13 @@ const TEAM = [
     'Performance Optimization',
     'API Documentation',
     'Disease Advisor (RAG Chatbot)',
-    'Knowledge Base & Embeddings',
+    'Knowledge Base Curation & Embeddings',
     'LLM Integration (Gemini)',
     'Urdu/English Advisor Localization',
-    'Backend Deployment',
+    'Dose Guard & Safety Rules',
+    'RAG Evaluation Suite',
+    'Backend Deployment (Modal)',
+    'Docker & CI/CD',
     'Cloud Infrastructure',
     'System Integration'
   ],
@@ -197,14 +222,34 @@ function TiltCard({ member, index }) {
           whileHover={{ scale: 1.04 }}
           transition={{ duration: 0.3 }}
         >
-          <img
-            src={member.img}
-            alt={member.name}
-            className="w-full h-full object-cover"
-            loading="lazy"
-            decoding="async"
-            onError={e => { e.target.style.display = 'none' }}
-          />
+          {member.img ? (
+            <img
+              src={member.img}
+              alt={member.name}
+              className="w-full h-full object-cover"
+              loading="lazy"
+              decoding="async"
+              onError={e => { e.target.style.display = 'none' }}
+            />
+          ) : (
+            <div
+              className="w-full h-full flex items-center justify-center select-none transition-transform duration-500 ease-out group-hover:scale-110"
+              style={{
+                background: `linear-gradient(135deg, ${member.color}33, ${member.color}14)`,
+                color: member.color,
+                fontFamily: "'Rajdhani', sans-serif",
+                fontWeight: 800,
+                fontSize: '34px',
+                letterSpacing: '0.04em',
+                textShadow:
+                  '0 1px 0 rgba(255,255,255,0.18), 0 3px 0 rgba(0,0,0,0.35), 0 6px 14px rgba(0,0,0,0.5)',
+                transform: 'translateZ(12px)',
+              }}
+              aria-label={member.name}
+            >
+              {member.avatar}
+            </div>
+          )}
           {/* Subtle inner ring */}
           <div
             className="absolute inset-0 rounded-full pointer-events-none"
@@ -280,17 +325,16 @@ export default function TeamSection() {
     <MotionConfig reducedMotion="user">
     <section className="py-10 md:py-14">
       <motion.div
-        className="section-head"
         initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-50px' }}
         transition={{ duration: 0.6 }}
       >
-        <span className="eyebrow">The Team</span>
-        <h2 className="section-title">Built by 3 specialists</h2>
-        <p className="section-lead">
-          Frontend, 3D visualization, and AI backend — each role engineered to make AgriScan 3D production-ready from day one.
-        </p>
+        <SectionHeader
+          label="The Team"
+          title="Built by 3 specialists"
+          description="Frontend, 3D visualization, and AI backend — each role engineered to make AgriScan 3D production-ready from day one."
+        />
       </motion.div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { getPredictions } from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import SectionHeader from './SectionHeader'
 
 function AnimatedNumber({ target, suffix = '' }) {
   const [val, setVal] = useState(0)
@@ -146,13 +147,11 @@ export default function StatsCards() {
 
   return (
     <section className="py-12 md:py-14">
-      <div className="section-head">
-        <span className="eyebrow">Field overview</span>
-        <h2 className="section-title">Field Intelligence Dashboard</h2>
-        <p className="section-lead">
-          {real ? 'Metrics computed from your saved AI scans. Demo telemetry stays marked as demo.' : 'Values shown are demo data — sign in and run scans to see your real stats.'}
-        </p>
-      </div>
+      <SectionHeader
+        label="Field overview"
+        title="Field Intelligence Dashboard"
+        description={real ? 'Metrics computed from your saved AI scans. Demo telemetry stays marked as demo.' : 'Values shown are demo data — sign in and run scans to see your real stats.'}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {displayStats.map((stat, i) => {
@@ -183,7 +182,7 @@ export default function StatsCards() {
               </div>
 
               <div className="flex items-baseline gap-1 mb-1.5">
-                <span className="font-display font-700" style={{ color: 'var(--foreground)', fontSize: 'clamp(1.7rem, 2.6vw, 2.1rem)', lineHeight: 1 }}>
+                <span className="font-display font-600" style={{ color: 'var(--foreground)', fontSize: 'clamp(1.45rem, 2.1vw, 1.75rem)', lineHeight: 1.1, letterSpacing: '-0.01em' }}>
                   <AnimatedNumber target={parseFloat(stat.value)} />
                   {suffix}
                 </span>

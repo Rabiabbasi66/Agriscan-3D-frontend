@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getPredictions, getPredictionById } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AuthPanel from './AuthPanel';
+import SectionHeader from './SectionHeader';
 
 const PAGE_SIZE = 5;
 
@@ -220,17 +221,12 @@ export default function PredictionHistory() {
 
   return (
     <div className="py-12 md:py-14">
-      <div className="section-head">
-        <div className="section-head-row">
-          <div>
-            <span className="eyebrow">Your records</span>
-            <h2 className="section-title">Prediction History</h2>
-          </div>
-          {pagination && (
-            <span className="pill pill-success">{pagination.total} RECORDS</span>
-          )}
-        </div>
-      </div>
+      <SectionHeader
+        label="Your records"
+        title="Prediction History"
+        description="Every scan you run is saved here while you're signed in — expand any row for the full AI report."
+        action={pagination ? <span className="pill pill-success">{pagination.total} RECORDS</span> : null}
+      />
 
       <AuthPanel />
 

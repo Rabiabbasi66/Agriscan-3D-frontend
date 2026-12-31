@@ -100,8 +100,8 @@ export default function AlertFeed() {
                   {alert.time}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="meta-text truncate" style={{ fontSize: '11.5px' }}>{alert.sector}</span>
+              <div className="flex items-center justify-between gap-3 min-w-0">
+                <span className="meta-text truncate min-w-0" style={{ fontSize: '11.5px' }}>{alert.sector}</span>
                 <div className="flex items-center gap-1 shrink-0">
                   <span className="meta-text" style={{ fontSize: '11px' }}>conf.</span>
                   <span className="field-value" style={{ fontSize: '11px', color: 'var(--foreground)' }}>{alert.confidence}%</span>
@@ -112,7 +112,7 @@ export default function AlertFeed() {
         })}
       </div>
 
-      <div className="px-5 py-3 flex items-center justify-between gap-3" style={{ borderTop: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+      <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1" style={{ borderTop: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
         <span className="meta-text" style={{ fontSize: '11.5px' }}>
           {alerts.length} events logged
         </span>

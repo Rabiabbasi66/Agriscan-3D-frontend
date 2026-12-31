@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { chatWithAdvisor } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import SectionHeader from './SectionHeader';
 import {
   ADVISOR_LANGS,
   advisorDir,
@@ -255,11 +256,11 @@ export default function ChatAdvisor() {
 
   return (
     <div className="py-12 md:py-14">
-      <div className="section-head">
-        <span className="eyebrow">{t('eyebrow')}</span>
-        <h2 className="section-title">{t('title')}</h2>
-        <p className="section-lead">{t('lead')}</p>
-      </div>
+      <SectionHeader
+        label={t('eyebrow')}
+        title={t('title')}
+        description={t('lead')}
+      />
 
       {isRestoring && (
         <p className="meta-text mb-4" role="status">{t('restoring')}</p>
@@ -291,9 +292,9 @@ export default function ChatAdvisor() {
             dir={advisorDir(lang)}
             lang={lang}
           >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="field-label" style={{ color: 'var(--primary)' }}>{t('chatLabel')}</span>
-              <span className="meta-text" style={{ fontSize: '10.5px' }}>
+            <div className="flex items-center justify-between gap-2 mb-3 min-w-0">
+              <span className="field-label shrink-0" style={{ color: 'var(--primary)' }}>{t('chatLabel')}</span>
+              <span className="meta-text truncate min-w-0" style={{ fontSize: '10.5px' }}>
                 {user?.email ? user.email : t('signedIn')}
               </span>
             </div>

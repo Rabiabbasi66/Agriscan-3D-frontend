@@ -61,7 +61,7 @@ export default function GreennessHeatmap({ src }) {
   if (!src) return null
   return (
     <div className="agri-card p-4 mt-4">
-      <div className="flex items-center justify-between gap-3 mb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-2.5">
         <span className="field-label">Vegetation Greenness Index (ExG)</span>
         {mean != null && (
           <span className="pill pill-success" style={{ textTransform: 'none', letterSpacing: 0 }}>

@@ -1,4 +1,5 @@
 import React from 'react'
+import SectionHeader from './SectionHeader'
 
 // Real class list read from the deployed YOLOv8n-cls checkpoint
 // (model.names, 38 PlantVillage classes). Keep in sync with the model —
@@ -59,14 +60,11 @@ const CropCard = ({ crop, index }) => {
 export default function SupportedCrops() {
   return (
     <section className="py-12 md:py-16" id="supported-crops">
-      <div className="section-head">
-        <span className="eyebrow">Model Capabilities</span>
-        <h2 className="section-title">Supported Crops &amp; Diseases</h2>
-        <p className="section-lead">
-          Trained YOLOv8n classifier · 38 PlantVillage classes · disease
-          names shown exactly as the model reports them.
-        </p>
-      </div>
+      <SectionHeader
+        label="Model Capabilities"
+        title="Supported Crops & Diseases"
+        description="Trained YOLOv8n classifier · 38 PlantVillage classes · disease names shown exactly as the model reports them."
+      />
 
       <div className="crop-grid">
         {CROPS.map((crop, i) => (

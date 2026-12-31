@@ -8,6 +8,32 @@ import PredictionHistory from './components/PredictionHistory'
 import ChatAdvisor from './components/ChatAdvisor'
 import FieldHealthMap from './components/FieldHealthMap'
 const TeamSection = lazy(() => import('./components/TeamSection'))
+
+// The team chunk (~150KB incl. framer-motion) is only fetched once the
+// section scrolls near the viewport, keeping initial load fast.
+function TeamSectionLazy() {
+  const ref = useRef(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || near) return undefined
+    const io = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setNear(true); io.disconnect() } },
+      { rootMargin: '600px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  return (
+    <div ref={ref} style={near ? undefined : { minHeight: '70vh' }}>
+      {near && (
+        <Suspense fallback={<div className="agri-card p-8 text-center meta-text">Loading team…</div>}>
+          <TeamSection />
+        </Suspense>
+      )}
+    </div>
+  )
+}
 import ErrorBoundary from './components/ErrorBoundary'
 import FieldAnalytics from './components/FieldAnalytics'
 import LoadingScreen from './components/LoadingScreen'
@@ -113,27 +139,31 @@ function TechBanner() {
     { label: 'Telemetry', value: 'Nadir Pinhole' },
   ]
 
+  // Two identical halves; each half repeats the items enough times to be
+  // wider than any viewport, so the -50% loop never shows a gap.
+  const half = [...items, ...items, ...items, ...items]
+  const renderHalf = (key) => (
+    <div key={key} className="tech-half" aria-hidden={key === 1}>
+      {half.map((item, i) => (
+        <div key={i} className="tech-item flex items-center gap-4 md:gap-6 shrink-0" style={{ animationDelay: `${(i % items.length) * 0.7}s` }}>
+          <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10.5px', fontWeight: 600, color: 'var(--muted-foreground)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+            {item.label}
+          </span>
+          <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: 'var(--foreground)', fontWeight: 650, letterSpacing: '0.01em' }}>
+            {item.value}
+          </span>
+          <span style={{ color: 'var(--border)' }}>·</span>
+        </div>
+      ))}
+    </div>
+  )
+
   return (
-    <div className="tech-strip w-full overflow-hidden py-3">
-      <div className="flex items-center gap-8 md:gap-10 animate-[scroll_22s_linear_infinite]" style={{ width: 'max-content' }}>
-        {[...items, ...items].map((item, i) => (
-          <div key={i} className="flex items-center gap-4 md:gap-6 shrink-0">
-            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '10.5px', fontWeight: 600, color: 'var(--muted-foreground)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-              {item.label}
-            </span>
-            <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: 'var(--foreground)', fontWeight: 650, letterSpacing: '0.01em' }}>
-              {item.value}
-            </span>
-            <span style={{ color: 'var(--border)' }}>·</span>
-          </div>
-        ))}
+    <div className="tech-strip w-full overflow-hidden py-3" aria-hidden="true">
+      <div className="tech-track">
+        {renderHalf(0)}
+        {renderHalf(1)}
       </div>
-      <style>{`
-        @keyframes scroll {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-      `}</style>
     </div>
   )
 }
@@ -235,7 +265,14 @@ export default function App() {
       })
     }
 
+    // Recalculate trigger positions once webfonts and images settle —
+    // late layout shifts otherwise leave sections stuck at opacity 0.
+    const refresh = () => ScrollTrigger.refresh()
+    document.fonts?.ready.then(refresh).catch(() => {})
+    window.addEventListener('load', refresh, { once: true })
+
     return () => {
+      window.removeEventListener('load', refresh)
       ScrollTrigger.getAll().forEach(trigger => trigger.kill())
     }
   }, [])
@@ -381,9 +418,7 @@ export default function App() {
           <section id="team" className="page-section">
             <div className="container-center">
               <ErrorBoundary>
-                <Suspense fallback={<div className="agri-card p-8 text-center meta-text">Loading team…</div>}>
-                  <TeamSection />
-                </Suspense>
+                <TeamSectionLazy />
               </ErrorBoundary>
             </div>
           </section>
