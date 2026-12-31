@@ -4,10 +4,10 @@ import { MotionConfig, motion, useMotionValue, useTransform, useSpring } from 'f
 const TEAM = [
   {
   name: 'Talal Yousaf',
-  role: 'Frontend Developer & AI Consumer',
+  role: 'Frontend Developer',
   focus: 'React.js · API Integration · Responsive UI',
 
-  bio: 'Builds the complete frontend application by integrating FastAPI APIs, authentication, AI prediction results, interactive dashboards, and responsive interfaces that allow farmers to upload drone images, monitor crop health, and visualize disease analysis in real time.',
+  bio: 'Builds the complete frontend application by integrating FastAPI APIs, authentication, AI prediction results, the Disease Advisor chat, interactive dashboards, and responsive interfaces that allow farmers to upload drone images, monitor crop health, and visualize disease analysis in real time.',
 
   skills: [
     'React.js',
@@ -15,9 +15,8 @@ const TEAM = [
     'HTML5',
     'CSS3',
     'Responsive Design',
-    'REST APIs',
-    'Axios',
-    'JWT Authentication'
+    'Disease Advisor Chat UI',
+    'English/Urdu Localization'
   ],
 
   avatar: 'TY',
@@ -31,10 +30,10 @@ const TEAM = [
     'Dashboard',
     'Results Visualization',
     'Responsive Design',
-    'AI API Consumer'
+    'Disease Advisor Chat'
   ],
 
-  img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&h=120&fit=crop&auto=format',
+  img: '/team/talal-frontend.jpg',
 },
   {
   name: 'Seemab Jadoon',
@@ -72,7 +71,7 @@ const TEAM = [
 
   focus: 'FastAPI · AI · Computer Vision · Cloud',
 
-  bio: 'Lead developer of the AgriScan 3D backend and AI infrastructure. Responsible for designing scalable FastAPI REST APIs, implementing secure JWT authentication and role-based authorization, designing MongoDB Atlas databases, developing the AI processing pipeline, integrating computer vision for crop disease detection, performing NDVI vegetation analysis, training and deploying YOLOv8 models, generating automated PDF reports, integrating AWS S3 cloud storage, enabling drone image processing, supporting 3D crop visualization, and deploying the complete backend infrastructure for production.',
+  bio: 'Lead developer of the AgriScan 3D backend and AI infrastructure. Responsible for designing scalable FastAPI REST APIs, implementing secure JWT authentication and role-based authorization, designing MongoDB Atlas databases, developing the AI processing pipeline, integrating computer vision for crop disease detection, performing NDVI vegetation analysis, training and deploying YOLOv8 models, building the RAG Disease Advisor chatbot (knowledge base, embeddings, Gemini LLM, Urdu/English support), generating automated PDF reports, integrating AWS S3 cloud storage, enabling drone image processing, supporting 3D crop visualization, and deploying the complete backend infrastructure for production.',
 
   skills: [
     'Python',
@@ -93,8 +92,13 @@ const TEAM = [
     'ReportLab',
     'Git',
     'GitHub',
+    'RAG',
+    'LLM (Gemini)',
+    'Vector Search',
+    'MongoDB Atlas Vector Search',
     'Deployment',
-    'Render',
+    'Modal',
+    'Docker',
     'Vercel',
     'AI Model Deployment'
   ],
@@ -121,12 +125,16 @@ const TEAM = [
     'PDF Report Generation',
     'Performance Optimization',
     'API Documentation',
+    'Disease Advisor (RAG Chatbot)',
+    'Knowledge Base & Embeddings',
+    'LLM Integration (Gemini)',
+    'Urdu/English Advisor Localization',
     'Backend Deployment',
     'Cloud Infrastructure',
     'System Integration'
   ],
 
-  img: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&h=120&fit=crop&auto=format',
+  img: '/team/fazalrabbi-backend.jpg',
 }
 ]
 
