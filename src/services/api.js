@@ -391,6 +391,7 @@ export const getPredictionById = async (predictionId) => {
  *
  * `history` is the earlier conversation as [{ role: 'user' | 'assistant', content }].
  * `predictionId` attaches one of the user's saved scans to the question.
+ * `language` is 'en' or 'ur' (answer language; default 'en' on the backend).
  * Returns { answer, sources: [{ title, url }], usedPrediction }.
  * Throws Error(message) with .code for the UI to pick a friendly message:
  *   SESSION_EXPIRED (401), CHAT_RATE_LIMIT (429, with .retryAfter seconds),
@@ -398,8 +399,8 @@ export const getPredictionById = async (predictionId) => {
  */
 const CHAT_TIMEOUT_MS = 60_000
 
-export const chatWithAdvisor = async ({ message, predictionId = null, history = [] } = {}) => {
-  const body = { message }
+export const chatWithAdvisor = async ({ message, predictionId = null, history = [], language = 'en' } = {}) => {
+  const body = { message, language: language === 'ur' ? 'ur' : 'en' }
   if (predictionId) body.prediction_id = predictionId
   if (Array.isArray(history) && history.length) body.history = history.slice(-12)
 

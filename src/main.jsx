@@ -18,6 +18,10 @@ import '@fontsource/dm-sans/latin-600.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-600.css'
+// Urdu-capable font for the Disease Advisor's Urdu mode (Noto Naskh Arabic
+// covers the Arabic-script ranges Urdu uses; latin subset not needed).
+import '@fontsource/noto-naskh-arabic/arabic-400.css'
+import '@fontsource/noto-naskh-arabic/arabic-700.css'
 import { ThemeProvider } from './context/ThemeContext'
 
 // GLB downloads start at module init in App.jsx (the loading screen waits for

@@ -9,6 +9,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { chatWithAdvisor } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import {
+  ADVISOR_LANGS,
+  advisorDir,
+  advisorFontFamily,
+  advisorT,
+  loadAdvisorLang,
+  normalizeLang,
+  saveAdvisorLang,
+} from './advisorI18n';
 
 const MAX_MESSAGE_CHARS = 1000;
 
@@ -21,11 +30,18 @@ const MONO_LABEL = {
   textTransform: 'uppercase',
 };
 
-const EXAMPLE_QUESTIONS = [
-  'What does the confidence score mean?',
-  'How do I prevent early blight on tomato?',
-  'How do I read a brown spot on a potato leaf?',
-];
+const EXAMPLE_QUESTIONS = {
+  en: [
+    'What does the confidence score mean?',
+    'How do I prevent early blight on tomato?',
+    'How do I read a brown spot on a potato leaf?',
+  ],
+  ur: [
+    'confidence score کا کیا مطلب ہے؟',
+    'ٹماٹر میں early blight کیسے روکیں؟',
+    'آلو کے پتے پر بھورے دھبوں کا کیا مطلب ہے؟',
+  ],
+};
 
 let nextMessageId = 0;
 const makeId = () => `msg-${++nextMessageId}`;
@@ -65,34 +81,47 @@ function TypingDots() {
   );
 }
 
-function Sources({ sources }) {
+function Sources({ sources, lang = 'en' }) {
   if (!Array.isArray(sources) || sources.length === 0) return null;
   return (
     <div className="mt-2">
-      <div style={MONO_LABEL}>Sources</div>
+      <div style={MONO_LABEL}>{advisorT(lang, 'sourcesLabel')}</div>
       <ul className="mt-1 flex flex-col gap-1" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {sources.map((s) => (
-          <li key={s.url} style={{ minWidth: 0 }}>
-            <a
-              href={s.url}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="inline-flex flex-wrap items-baseline gap-x-1.5"
-              style={{
-                fontFamily: "'DM Sans', sans-serif",
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--primary)',
-                textDecoration: 'underline',
-                textUnderlineOffset: '2px',
-                overflowWrap: 'anywhere',
-              }}
-            >
-              <span>{s.title}</span>
-              <span style={{ color: 'var(--muted-foreground)', fontWeight: 500, fontSize: '11px' }}>
-                {domainOf(s.url)} ↗
+          <li key={s.url || s.title} style={{ minWidth: 0 }}>
+            {s.url ? (
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex flex-wrap items-baseline gap-x-1.5"
+                style={{
+                  fontFamily: advisorFontFamily(lang),
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--primary)',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '2px',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                <span>{s.title}</span>
+                <span style={{ color: 'var(--muted-foreground)', fontWeight: 500, fontSize: '11px' }}>
+                  {domainOf(s.url)} ↗
+                </span>
+              </a>
+            ) : (
+              <span
+                style={{
+                  fontFamily: advisorFontFamily(lang),
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--muted-foreground)',
+                }}
+              >
+                {s.title}
               </span>
-            </a>
+            )}
           </li>
         ))}
       </ul>
@@ -102,6 +131,10 @@ function Sources({ sources }) {
 
 export default function ChatAdvisor() {
   const { isLoggedIn, isRestoring, user } = useAuth();
+  // Answer language: English or Urdu script. Remembered per browser; the
+  // backend is told which language to answer in on every request.
+  const [lang, setLang] = useState(loadAdvisorLang);
+  const t = useCallback((key) => advisorT(lang, key), [lang]);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -151,7 +184,7 @@ export default function ChatAdvisor() {
     setSending(true);
     setError(null);
     try {
-      const result = await chatWithAdvisor({ message: text, predictionId, history });
+      const result = await chatWithAdvisor({ message: text, predictionId, history, language: lang });
       if (requestId !== requestRef.current) return;
       setMessages((prev) => [
         ...prev,
@@ -166,13 +199,26 @@ export default function ChatAdvisor() {
     } catch (err) {
       if (requestId !== requestRef.current) return;
       setError({
-        message: errorText(err),
+        // Client-side failures (session expiry, network) have no backend text;
+        // show them in the selected language. Backend errors (429/503/422)
+        // already arrive localised because `language` is sent with the request.
+        message: err?.code === 'CHAT_NETWORK'
+          ? advisorT(lang, 'networkError')
+          : err?.code === 'SESSION_EXPIRED'
+            ? advisorT(lang, 'sessionExpiredMsg')
+            : errorText(err),
         code: err?.code || 'CHAT_ERROR',
         retryAfter: err?.retryAfter || null,
       });
     } finally {
       if (requestId === requestRef.current) setSending(false);
     }
+  }, [lang]);
+
+  const changeLang = useCallback((next) => {
+    const value = normalizeLang(next);
+    setLang(value);
+    saveAdvisorLang(value);
   }, []);
 
   const send = useCallback((rawText) => {
@@ -210,53 +256,82 @@ export default function ChatAdvisor() {
   return (
     <div className="py-12 md:py-14">
       <div className="section-head">
-        <span className="eyebrow">Ask the advisor</span>
-        <h2 className="section-title">Disease Advisor</h2>
-        <p className="section-lead">
-          Ask about a crop disease, symptoms or prevention. Answers come from a small
-          knowledge base of public extension pages, and every answer lists its sources.
-          The advisor does not see your photo and does not give pesticide doses.
-        </p>
+        <span className="eyebrow">{t('eyebrow')}</span>
+        <h2 className="section-title">{t('title')}</h2>
+        <p className="section-lead">{t('lead')}</p>
       </div>
 
       {isRestoring && (
-        <p className="meta-text mb-4" role="status">Restoring session…</p>
+        <p className="meta-text mb-4" role="status">{t('restoring')}</p>
       )}
 
       {!isRestoring && !isLoggedIn && (
         <div className="agri-card p-6 text-center" style={{ border: '1px solid var(--border)' }}>
           <p className="font-display font-700 mb-1" style={{ color: 'var(--foreground)', fontSize: '1.1rem' }}>
-            Sign in to ask the Disease Advisor.
+            {t('signedOutTitle')}
           </p>
           <p className="meta-text" style={{ lineHeight: 1.6 }}>
-            The advisor is linked to your account and to your saved scans. Use the sign-in
-            form in Prediction History above.
+            {t('signedOutBody')}
           </p>
           <a
             href="#prediction-history"
             className="btn btn-secondary inline-flex mt-4"
             style={{ padding: '8px 14px', fontSize: '11px' }}
           >
-            GO TO SIGN IN
+            {t('goToSignIn')}
           </a>
         </div>
       )}
 
       {isLoggedIn && (
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          <div className="lg:col-span-3 agri-card p-4 md:p-5" style={{ border: '1px solid var(--brand-line)' }}>
+          <div
+            className="lg:col-span-3 agri-card p-4 md:p-5"
+            style={{ border: '1px solid var(--brand-line)' }}
+            dir={advisorDir(lang)}
+            lang={lang}
+          >
             <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="field-label" style={{ color: 'var(--primary)' }}>Advisor Chat</span>
+              <span className="field-label" style={{ color: 'var(--primary)' }}>{t('chatLabel')}</span>
               <span className="meta-text" style={{ fontSize: '10.5px' }}>
-                {user?.email ? user.email : 'SIGNED IN'}
+                {user?.email ? user.email : t('signedIn')}
               </span>
+            </div>
+
+            {/* Answer-language switch: English or Urdu script (RTL). */}
+            <div
+              role="group"
+              aria-label={t('langLabel')}
+              className="flex rounded-lg mb-3"
+              style={{ border: '1px solid var(--border)', overflow: 'hidden', width: 'fit-content' }}
+            >
+              {ADVISOR_LANGS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => changeLang(value)}
+                  aria-pressed={lang === value}
+                  className="px-3 py-1.5"
+                  style={{
+                    fontFamily: value === 'ur' ? advisorFontFamily('ur') : "'DM Sans', sans-serif",
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    background: lang === value ? 'var(--brand-soft)' : 'transparent',
+                    color: lang === value ? 'var(--primary)' : 'var(--muted-foreground)',
+                    border: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {value === 'ur' ? 'اردو' : 'English'}
+                </button>
+              ))}
             </div>
 
             <div
               ref={logRef}
               role="log"
               aria-live="polite"
-              aria-label="Advisor conversation"
+              aria-label={t('questionLabel')}
               className="flex flex-col gap-3 rounded-lg p-3"
               style={{
                 background: 'var(--surface-soft)',
@@ -268,12 +343,11 @@ export default function ChatAdvisor() {
             >
               {messages.length === 0 && !sending && !error && (
                 <div className="flex flex-col gap-2.5">
-                  <p className="text-sm" style={{ color: 'var(--card-foreground)', lineHeight: 1.6 }}>
-                    Hello. Ask me about a crop disease, a leaf symptom, or how to use an
-                    AgriScan result. For example:
+                  <p className="text-sm" style={{ color: 'var(--card-foreground)', lineHeight: lang === 'ur' ? 1.9 : 1.6, fontFamily: advisorFontFamily(lang) }}>
+                    {t('hello')}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {EXAMPLE_QUESTIONS.map((q) => (
+                    {EXAMPLE_QUESTIONS[lang].map((q) => (
                       <button
                         key={q}
                         type="button"
@@ -282,7 +356,7 @@ export default function ChatAdvisor() {
                         className="text-left rounded-full transition-all duration-150"
                         style={{
                           padding: '7px 12px',
-                          fontFamily: "'DM Sans', sans-serif",
+                          fontFamily: advisorFontFamily(lang),
                           fontSize: '11.5px',
                           fontWeight: 600,
                           color: 'var(--foreground)',
@@ -306,7 +380,7 @@ export default function ChatAdvisor() {
                 >
                   {m.role === 'assistant' && (
                     <span style={{ ...MONO_LABEL, marginBottom: '4px' }}>
-                      Disease Advisor{m.usedPrediction ? ' · your scan' : ''}
+                      {t('advisorLabel')}{m.usedPrediction ? ` · ${t('advisorLabelScan')}` : ''}
                     </span>
                   )}
                   <div
@@ -317,22 +391,22 @@ export default function ChatAdvisor() {
                       background: m.role === 'user' ? 'var(--primary)' : 'var(--card)',
                       color: m.role === 'user' ? 'var(--primary-foreground)' : 'var(--card-foreground)',
                       border: m.role === 'user' ? '1px solid var(--primary)' : '1px solid var(--border)',
-                      fontFamily: "'DM Sans', sans-serif",
+                      fontFamily: advisorFontFamily(lang),
                       fontSize: '13.5px',
-                      lineHeight: 1.6,
+                      lineHeight: lang === 'ur' ? 1.9 : 1.6,
                       whiteSpace: 'pre-wrap',
                       overflowWrap: 'anywhere',
                     }}
                   >
                     {m.content}
-                    {m.role === 'assistant' && <Sources sources={m.sources} />}
+                    {m.role === 'assistant' && <Sources sources={m.sources} lang={lang} />}
                   </div>
                 </div>
               ))}
 
               {sending && (
                 <div className="flex flex-col" style={{ alignItems: 'flex-start' }}>
-                  <span style={{ ...MONO_LABEL, marginBottom: '4px' }}>Disease Advisor</span>
+                  <span style={{ ...MONO_LABEL, marginBottom: '4px' }}>{t('advisorLabel')}</span>
                   <div
                     role="status"
                     className="inline-flex items-center gap-2"
@@ -342,12 +416,12 @@ export default function ChatAdvisor() {
                       background: 'var(--card)',
                       border: '1px solid var(--border)',
                       color: 'var(--muted-foreground)',
-                      fontFamily: "'DM Sans', sans-serif",
+                      fontFamily: advisorFontFamily(lang),
                       fontSize: '12.5px',
                     }}
                   >
                     <TypingDots />
-                    Reading the knowledge base…
+                    {t('typingText')}
                   </div>
                 </div>
               )}
@@ -361,12 +435,12 @@ export default function ChatAdvisor() {
               >
                 <div style={{ ...MONO_LABEL, color: 'var(--danger)' }}>
                   {error.code === 'SESSION_EXPIRED'
-                    ? 'Sign in again'
+                    ? t('errorSessionExpired')
                     : error.code === 'CHAT_RATE_LIMIT'
-                      ? 'Too many messages'
+                      ? t('errorRateLimit')
                       : error.code === 'CHAT_BUSY'
-                        ? 'Advisor is busy'
-                        : 'Request failed'}
+                        ? t('errorBusy')
+                        : t('errorGeneric')}
                 </div>
                 <p className="text-sm mt-1" style={{ color: 'var(--foreground)', lineHeight: 1.55 }}>
                   {error.message}
@@ -380,7 +454,7 @@ export default function ChatAdvisor() {
                       className="btn btn-secondary"
                       style={{ padding: '7px 13px', fontSize: '11px' }}
                     >
-                      RETRY
+                      {t('retry')}
                     </button>
                   )}
                   {error.code === 'SESSION_EXPIRED' && (
@@ -389,7 +463,7 @@ export default function ChatAdvisor() {
                       className="btn btn-primary inline-flex"
                       style={{ padding: '7px 13px', fontSize: '11px' }}
                     >
-                      SIGN IN
+                      {t('signIn')}
                     </a>
                   )}
                 </div>
@@ -401,14 +475,14 @@ export default function ChatAdvisor() {
                 className="mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
                 style={{ background: 'var(--brand-soft)', border: '1px solid var(--brand-line)' }}
               >
-                <span className="min-w-0" style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '11.5px', color: 'var(--foreground)' }}>
-                  <span style={{ ...MONO_LABEL, display: 'block' }}>Asking about this scan</span>
-                  <span className="truncate block" style={{ fontWeight: 600 }}>{attached.label || 'Saved scan'}</span>
+                <span className="min-w-0" style={{ fontFamily: advisorFontFamily(lang), fontSize: '11.5px', color: 'var(--foreground)' }}>
+                  <span style={{ ...MONO_LABEL, display: 'block' }}>{t('attachedLabel')}</span>
+                  <span className="truncate block" style={{ fontWeight: 600 }}>{attached.label || t('attachedFallback')}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setAttached(null)}
-                  aria-label="Remove attached scan"
+                  aria-label={t('removeAttached')}
                   className="shrink-0 rounded-full"
                   style={{
                     width: 28,
@@ -427,7 +501,7 @@ export default function ChatAdvisor() {
             )}
 
             <form onSubmit={handleSubmit} className="mt-3 flex flex-col sm:flex-row gap-2">
-              <label htmlFor="advisor-message" className="sr-only">Your question for the Disease Advisor</label>
+              <label htmlFor="advisor-message" className="sr-only">{t('questionLabel')}</label>
               <textarea
                 id="advisor-message"
                 ref={inputRef}
@@ -436,7 +510,7 @@ export default function ChatAdvisor() {
                 maxLength={MAX_MESSAGE_CHARS}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about a crop, symptom or prevention step…"
+                placeholder={t('placeholder')}
                 disabled={sending}
                 className="flex-1 rounded-lg resize-none"
                 style={{
@@ -445,9 +519,9 @@ export default function ChatAdvisor() {
                   background: 'var(--card)',
                   color: 'var(--foreground)',
                   border: '1px solid var(--border)',
-                  fontFamily: "'DM Sans', sans-serif",
+                  fontFamily: advisorFontFamily(lang),
                   fontSize: '13.5px',
-                  lineHeight: 1.5,
+                  lineHeight: lang === 'ur' ? 1.8 : 1.5,
                 }}
               />
               <button
@@ -465,37 +539,29 @@ export default function ChatAdvisor() {
                   cursor: sending || !input.trim() ? 'not-allowed' : 'pointer',
                 }}
               >
-                {sending ? 'ASKING…' : 'ASK ADVISOR'}
+                {sending ? t('askingButton') : t('askButton')}
               </button>
             </form>
             <p className="meta-text mt-2" style={{ fontSize: '10.5px' }}>
-              Enter sends · Shift + Enter adds a new line · {input.length}/{MAX_MESSAGE_CHARS}
+              {t('enterHint')} · {input.length}/{MAX_MESSAGE_CHARS}
             </p>
           </div>
 
-          <div className="lg:col-span-2 agri-card p-4 md:p-5" style={{ border: '1px solid var(--border)', alignSelf: 'start' }}>
-            <span className="field-label" style={{ color: 'var(--primary)' }}>How it works</span>
+          <div className="lg:col-span-2 agri-card p-4 md:p-5" style={{ border: '1px solid var(--border)', alignSelf: 'start' }} dir={advisorDir(lang)} lang={lang}>
+            <span className="field-label" style={{ color: 'var(--primary)' }}>{t('howTitle')}</span>
             <ul className="mt-3 flex flex-col gap-2.5">
-              {[
-                'Answers are built only from the knowledge base of public extension pages.',
-                'Each answer shows its sources, so you can read the original page.',
-                'A scan result is a first opinion, not a diagnosis. Low confidence means take a clearer photo.',
-                'The advisor never gives pesticide doses or mixing rates. Follow the product label and ask a local agriculture officer.',
-                'Press "Ask about this result" on a scan report to attach that saved scan.',
-              ].map((line) => (
-                <li key={line} className="flex gap-2 text-sm" style={{ color: 'var(--card-foreground)', lineHeight: 1.55 }}>
+              {(Array.isArray(t('howPoints')) ? t('howPoints') : []).map((line) => (
+                <li key={line} className="flex gap-2 text-sm" style={{ color: 'var(--card-foreground)', lineHeight: lang === 'ur' ? 1.8 : 1.55, fontFamily: advisorFontFamily(lang) }}>
                   <span style={{ color: 'var(--primary)', lineHeight: 1.4 }}>▸</span>
                   <span>{line}</span>
                 </li>
               ))}
             </ul>
-            <p className="meta-text mt-3" style={{ lineHeight: 1.6 }}>
-              Your message text is not stored by the advisor. Only the last few turns are sent
-              with a new question so follow-up questions work.
+            <p className="meta-text mt-3" style={{ lineHeight: lang === 'ur' ? 1.9 : 1.6, fontFamily: advisorFontFamily(lang) }}>
+              {t('privacyNote')}
             </p>
-            <p className="meta-text mt-2" style={{ lineHeight: 1.6, fontSize: '10.5px' }}>
-              Answers come from a curated knowledge base. The result is from an image
-              classifier trained on PlantVillage; real field photos may be less accurate.
+            <p className="meta-text mt-2" style={{ lineHeight: lang === 'ur' ? 1.9 : 1.6, fontSize: '10.5px', fontFamily: advisorFontFamily(lang) }}>
+              {t('disclaimer')}
             </p>
           </div>
         </div>

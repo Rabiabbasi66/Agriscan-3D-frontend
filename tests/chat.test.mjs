@@ -64,8 +64,21 @@ test('chatWithAdvisor omits prediction_id and history when absent', async () => 
     return jsonResponse(200, { answer: 'ok', sources: [], used_prediction: false })
   }
   const result = await api.chatWithAdvisor({ message: 'hello' })
-  assert.deepEqual(body, { message: 'hello' })
+  assert.deepEqual(body, { message: 'hello', language: 'en' })
   assert.equal(result.usedPrediction, false)
+})
+
+test('chatWithAdvisor sends language=ur when requested', async () => {
+  api.setAuthTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+  let body = null
+  globalThis.fetch = async (_url, init = {}) => {
+    body = JSON.parse(init.body)
+    return jsonResponse(200, { answer: 'ok', sources: [], used_prediction: false })
+  }
+  await api.chatWithAdvisor({ message: 'hello', language: 'ur' })
+  assert.equal(body.language, 'ur')
+  await api.chatWithAdvisor({ message: 'hello', language: 'klingon' })
+  assert.equal(body.language, 'en') // invalid values fall back to English
 })
 
 test('429 becomes a CHAT_RATE_LIMIT error with retryAfter seconds', async () => {
