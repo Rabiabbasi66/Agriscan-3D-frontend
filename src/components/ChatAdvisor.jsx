@@ -493,6 +493,10 @@ export default function ChatAdvisor() {
               Your message text is not stored by the advisor. Only the last few turns are sent
               with a new question so follow-up questions work.
             </p>
+            <p className="meta-text mt-2" style={{ lineHeight: 1.6, fontSize: '10.5px' }}>
+              Answers come from a curated knowledge base. The result is from an image
+              classifier trained on PlantVillage; real field photos may be less accurate.
+            </p>
           </div>
         </div>
       )}
