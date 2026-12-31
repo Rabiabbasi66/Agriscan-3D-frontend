@@ -70,6 +70,15 @@ In the local workspace, `D:\AgriScan 3D\backend` is the backend repo. It is not 
 - Responsive layout and navigation.
 - Supported crops and diseases list for the model's 38 PlantVillage classes.
 
+### Disease Advisor chat
+
+- `ChatAdvisor.jsx` chat panel (`#disease-advisor`) answers questions from a curated knowledge base through `POST /api/v1/chat`.
+- "Ask about this result" on a scan report attaches that saved scan (`prediction_id`) so answers know the crop, label and confidence.
+- English and Urdu (`اردو`) answer languages with an `English | اردو` switch; Urdu mode uses RTL layout, all UI strings in Urdu, and the Noto Naskh Arabic font (`advisorI18n.js`). The choice is remembered in `localStorage`.
+- Messages list with typing indicator, sources under each answer (URL-less entries like "AgriScan app guide" render as plain text), input limit matching `CHAT_MAX_MESSAGE_CHARS`, last 6 turns sent as history.
+- Friendly states for 401 (log in again), 429 (rate limit), 503 (advisor busy) and network errors with retry.
+- The advisor gives first opinions from a knowledge base, never pesticide doses, and says so when relevant.
+
 ## Tech stack
 
 Versions below are the installed versions in this checkout.
@@ -81,7 +90,7 @@ Versions below are the installed versions in this checkout.
 | 3D | Three.js 0.160.1 |
 | Styling | Tailwind CSS 3.4.19, PostCSS 8.5.35, Autoprefixer 10.5.4 |
 | Animation | Framer Motion 14.14.0, GSAP 3.15.1 |
-| Fonts | Fontsource packages 5.3.0 (DM Sans, Rajdhani, JetBrains Mono) |
+| Fonts | Fontsource packages 5.3.x (DM Sans, Rajdhani, JetBrains Mono, Noto Naskh Arabic) |
 | Language | JavaScript (ES modules) |
 | Tests | Node.js built-in test runner (`node --test`) |
 | Runtime | Node.js 20.19+ or 22.12+ (Vite 8 requirement). Checked here with Node 24.19.0 and npm 11.17.0. |
@@ -110,6 +119,8 @@ Agriscan-3D-frontend/
 │   ├── components/
 │   │   ├── AlertFeed.jsx        # simulated demo alert feed
 │   │   ├── AuthPanel.jsx        # login, register, logout
+│   │   ├── ChatAdvisor.jsx      # Disease Advisor chat (EN/UR, RTL, sources)
+│   │   ├── advisorI18n.js       # advisor UI strings, EN + Urdu
 │   │   ├── ErrorBoundary.jsx
 │   │   ├── FarmViewer3D.jsx     # 3D host and HUD
 │   │   ├── FieldAnalytics.jsx   # saved-history and session analytics
@@ -140,6 +151,8 @@ Agriscan-3D-frontend/
 │       └── scene.js
 └── tests/
     ├── api.test.mjs             # API client and token tests
+    ├── chat.test.mjs            # Disease Advisor chat tests
+    ├── chatLang.test.mjs        # advisor language switch tests
     └── three.test.mjs           # 3D helper tests
 ```
 
@@ -202,8 +215,7 @@ npm run build
 npm run preview
 ```
 
-- `npm test` runs `node --test tests/api.test.mjs tests/three.test.mjs`.
-  It has 23 tests: 17 for the API client, token refresh, logout, and response normalization, and 6 for 3D helpers.
+- `npm test` runs `node --test` over `tests/api.test.mjs`, `tests/chat.test.mjs`, `tests/chatLang.test.mjs` and `tests/three.test.mjs` (39 tests).
   The tests use a mock `fetch` and do not call a real backend.
 - `npm run build` makes a production build in `dist/`.
   A production build needs `VITE_API_BASE_URL`. For a local build in PowerShell:
