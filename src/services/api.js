@@ -387,6 +387,81 @@ export const getPredictionById = async (predictionId) => {
 }
 
 /**
+ * Disease Advisor chat: POST /api/v1/chat (login required).
+ *
+ * `history` is the earlier conversation as [{ role: 'user' | 'assistant', content }].
+ * `predictionId` attaches one of the user's saved scans to the question.
+ * Returns { answer, sources: [{ title, url }], usedPrediction }.
+ * Throws Error(message) with .code for the UI to pick a friendly message:
+ *   SESSION_EXPIRED (401), CHAT_RATE_LIMIT (429, with .retryAfter seconds),
+ *   CHAT_BUSY (503), CHAT_INVALID (422), CHAT_NETWORK, CHAT_ERROR.
+ */
+const CHAT_TIMEOUT_MS = 60_000
+
+export const chatWithAdvisor = async ({ message, predictionId = null, history = [] } = {}) => {
+  const body = { message }
+  if (predictionId) body.prediction_id = predictionId
+  if (Array.isArray(history) && history.length) body.history = history.slice(-12)
+
+  let response
+  let authState = 'ok'
+  try {
+    const result = await authorizedFetch(`${API_BASE_URL}/api/v1/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    })
+    response = result.response
+    authState = result.authState
+  } catch (error) {
+    console.error('Advisor Chat Error:', error?.name || 'network')
+    const networkError = new Error('Could not reach the Disease Advisor. Check your connection and try again.')
+    networkError.code = 'CHAT_NETWORK'
+    throw networkError
+  }
+
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = typeof payload?.detail === 'string' ? payload.detail : ''
+    const error = new Error(detail || `The Disease Advisor could not answer (HTTP ${response.status}). Please try again.`)
+    if (response.status === 401 || authState === 'unauthenticated') {
+      error.code = 'SESSION_EXPIRED'
+      error.message = 'Your session has expired. Please sign in again to use the Disease Advisor.'
+    } else if (response.status === 429) {
+      error.code = 'CHAT_RATE_LIMIT'
+      error.message = detail || 'Too many messages in a short time. Please wait a moment and try again.'
+      const retryAfter = Number(response.headers?.get?.('Retry-After'))
+      error.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null
+    } else if (response.status === 503) {
+      error.code = 'CHAT_BUSY'
+      error.message = detail || 'The Disease Advisor is busy right now. Please try again later.'
+    } else if (response.status === 422) {
+      error.code = 'CHAT_INVALID'
+      error.message = detail || 'Please check your question and try again.'
+    } else {
+      error.code = 'CHAT_ERROR'
+    }
+    throw error
+  }
+
+  const answer = typeof payload?.answer === 'string' ? payload.answer.trim() : ''
+  if (!answer) {
+    const emptyError = new Error('The Disease Advisor returned an empty answer. Please try again.')
+    emptyError.code = 'CHAT_ERROR'
+    throw emptyError
+  }
+
+  return {
+    answer,
+    sources: Array.isArray(payload.sources)
+      ? payload.sources.filter((s) => s && typeof s.title === 'string' && typeof s.url === 'string')
+      : [],
+    usedPrediction: payload.used_prediction === true,
+  }
+}
+
+/**
  * Normalise a /predict response into a flat detection list.
  *
  * The checkpoint is a classifier, so it yields no bounding boxes (`bbox` stays

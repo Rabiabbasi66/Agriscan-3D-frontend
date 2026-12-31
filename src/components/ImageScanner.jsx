@@ -362,6 +362,18 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
     return () => window.removeEventListener('paste', handlePaste);
   }, [handlePaste]);
 
+  // Attach this saved scan to the Disease Advisor chat below.
+  const handleAskAdvisor = () => {
+    const predictionId = scanSaved?.predictionId;
+    if (!predictionId || !scanData) return;
+    const parts = [scanData.crop, scanData.is_healthy ? 'Healthy' : scanData.disease].filter(Boolean);
+    if (scanData.confidence != null) parts.push(`${Number(scanData.confidence).toFixed(1)}%`);
+    window.dispatchEvent(new CustomEvent('agriscan:ask-advisor', {
+      detail: { predictionId, label: parts.join(' · ') },
+    }));
+    document.getElementById('disease-advisor')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   const diseased = detections.filter(d => d.severity !== 'healthy');
   const headlineColor = !scanData
     ? 'var(--success)'
@@ -652,6 +664,30 @@ export default function ImageScanner({ onScanComplete, onDetectionSelect, select
               {scanNote && (
                 <p className="text-sm" style={{ color: 'var(--warning)', lineHeight: 1.55 }}>{scanNote}</p>
               )}
+
+              <div>
+                <button
+                  type="button"
+                  onClick={handleAskAdvisor}
+                  disabled={!scanSaved?.predictionId}
+                  className="w-full py-3 rounded font-display font-700 transition-all duration-200"
+                  style={{
+                    fontSize: '12.5px',
+                    letterSpacing: '0.04em',
+                    background: scanSaved?.predictionId ? 'var(--primary)' : 'var(--surface-soft)',
+                    color: scanSaved?.predictionId ? 'var(--primary-foreground)' : 'var(--muted-foreground)',
+                    border: `1px solid ${scanSaved?.predictionId ? 'var(--primary)' : 'var(--border)'}`,
+                    cursor: scanSaved?.predictionId ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  Ask about this result
+                </button>
+                {!scanSaved?.predictionId && (
+                  <p className="meta-text mt-2" style={{ fontSize: '10.5px', lineHeight: 1.5 }}>
+                    Sign in before scanning so this result is saved. Then you can ask the Disease Advisor about it.
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -5,6 +5,7 @@ import StatsCards from './components/StatsCards'
 import ScanDashboard from './components/ScanDashboard'
 import ImageScanner from './components/ImageScanner'
 import PredictionHistory from './components/PredictionHistory'
+import ChatAdvisor from './components/ChatAdvisor'
 import FieldHealthMap from './components/FieldHealthMap'
 const TeamSection = lazy(() => import('./components/TeamSection'))
 import ErrorBoundary from './components/ErrorBoundary'
@@ -153,6 +154,7 @@ function Footer() {
           {[
             ['Overview', '#overview'],
             ['Scanner', '#image-scanner'],
+            ['Advisor', '#disease-advisor'],
             ['History', '#prediction-history'],
             ['Analytics', '#analytics'],
             ['Crops', '#supported-crops'],
@@ -349,6 +351,12 @@ export default function App() {
           <section id="prediction-history" className="page-section">
             <div className="container-center">
               <ErrorBoundary><PredictionHistory /></ErrorBoundary>
+            </div>
+          </section>
+
+          <section id="disease-advisor" className="page-section">
+            <div className="container-center">
+              <ErrorBoundary><ChatAdvisor /></ErrorBoundary>
             </div>
           </section>
 

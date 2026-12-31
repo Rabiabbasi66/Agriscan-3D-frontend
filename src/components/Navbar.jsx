@@ -4,6 +4,7 @@ import { useTheme } from '../context/ThemeContext'
 const LINKS = [
   { label: 'Overview', href: '#overview' },
   { label: 'Scanner', href: '#image-scanner' },
+  { label: 'Advisor', href: '#disease-advisor' },
   { label: 'History', href: '#prediction-history' },
   { label: 'Analytics', href: '#analytics' },
   { label: 'Crops', href: '#supported-crops' },
