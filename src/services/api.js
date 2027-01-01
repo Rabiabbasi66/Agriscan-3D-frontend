@@ -304,6 +304,92 @@ export const loginUser = async ({ email, password }) => {
 }
 
 /**
+ * Forgot password: POST /api/v1/auth/forgot-password.
+ * The backend always answers the same generic 200 whether or not the email
+ * exists, so callers must show that message verbatim and never branch on it.
+ */
+export const forgotPassword = async (email) => {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(
+      (Array.isArray(body?.detail)
+        ? body.detail.map((d) => d.msg).join('; ')
+        : body?.detail) || 'Could not process the request. Please try again.'
+    )
+  }
+  return body
+}
+
+/**
+ * Reset password: POST /api/v1/auth/reset-password.
+ * `token` is the raw token from the emailed link — never stored or logged.
+ */
+export const resetPassword = async (token, newPassword) => {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  })
+
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(
+      (Array.isArray(body?.detail)
+        ? body.detail.map((d) => d.msg).join('; ')
+        : body?.detail) || 'This reset link is invalid or has expired.'
+    )
+  }
+  return body
+}
+
+/**
+ * Read `?token=` from a reset link and immediately scrub it from the URL via
+ * history.replaceState, so the token does not linger in history, screenshots
+ * or referrers. `locationLike`/`historyLike` are injectable for tests.
+ */
+export const takeResetTokenFromUrl = (locationLike, historyLike) => {
+  const params = new URLSearchParams(locationLike.search || '')
+  const token = params.get('token') || ''
+  if (token && historyLike && typeof historyLike.replaceState === 'function') {
+    params.delete('token')
+    const query = params.toString()
+    const hash = locationLike.hash || ''
+    historyLike.replaceState(
+      null,
+      '',
+      `${locationLike.pathname}${query ? `?${query}` : ''}${hash}`
+    )
+  }
+  return token
+}
+
+/**
+ * Client-side mirror of the backend password rules (register / change /
+ * reset all share them): 8-72 bytes, upper, lower, digit, special char.
+ * Returns an error string, or null when the password is acceptable.
+ */
+export const validateNewPassword = (password) => {
+  if (typeof password !== 'string') return 'Enter a password.'
+  if (new TextEncoder().encode(password).length > 72) {
+    return 'Password must be at most 72 bytes.'
+  }
+  if (password.length < 8) return 'Password must be at least 8 characters.'
+  if (!/[A-Z]/.test(password)) return 'Password must contain an uppercase letter.'
+  if (!/[a-z]/.test(password)) return 'Password must contain a lowercase letter.'
+  if (!/[0-9]/.test(password)) return 'Password must contain a digit.'
+  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
+    return 'Password must contain a special character.'
+  }
+  return null
+}
+
+/**
  * Logout: clear local tokens immediately, then best-effort revoke the refresh
  * token chain on the server. Never blocks or throws: the UI is logged out even
  * when the network is down, and the access token expires on its own.

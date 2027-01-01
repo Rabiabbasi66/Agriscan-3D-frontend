@@ -160,6 +160,14 @@ export default function AuthPanel() {
         >
           {busy ? 'PLEASE WAIT…' : mode === 'login' ? 'LOGIN' : 'CREATE ACCOUNT'}
         </button>
+        {mode === 'login' && (
+          <a
+            href="/forgot-password"
+            style={{ fontSize: '12px', color: 'var(--primary)', textDecoration: 'none' }}
+          >
+            Forgot password?
+          </a>
+        )}
       </div>
     </form>
   );

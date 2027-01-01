@@ -23,14 +23,25 @@ import '@fontsource/jetbrains-mono/latin-600.css'
 import '@fontsource/noto-naskh-arabic/arabic-400.css'
 import '@fontsource/noto-naskh-arabic/arabic-700.css'
 import { ThemeProvider } from './context/ThemeContext'
+import ForgotPasswordPage from './components/ForgotPasswordPage'
+import ResetPasswordPage from './components/ResetPasswordPage'
 
 // GLB downloads start at module init in App.jsx (the loading screen waits for
 // them), so they overlap React's first render and the scene reuses them.
 
+// The app has no router: the two password-reset paths are served the same
+// index.html (see vercel.json rewrite) and rendered standalone here.
+const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
+const page = pathname === '/forgot-password'
+  ? <ForgotPasswordPage />
+  : pathname === '/reset-password'
+    ? <ResetPasswordPage />
+    : <App />
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
-      <App />
+      {page}
     </ThemeProvider>
   </React.StrictMode>,
 )
