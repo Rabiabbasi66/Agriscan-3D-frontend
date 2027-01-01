@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import DemoBadge from './DemoBadge';
 
 // Simulated feed for demonstration — not real field detections and not
 // connected to AI scans. Disease names below are real PlantVillage classes the
@@ -67,7 +68,7 @@ export default function AlertFeed() {
         </div>
         <div className="flex items-center gap-2">
           <span className="meta-text" style={{ fontSize: '11px' }}>YOLOv8</span>
-          <span className="pill pill-warning" title="Simulated demo feed — not real field detections">Simulated</span>
+          <DemoBadge label="Demo feed" />
         </div>
       </div>
 

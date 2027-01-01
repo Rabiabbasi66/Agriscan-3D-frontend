@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import SectionHeader from './SectionHeader'
+import DemoBadge from './DemoBadge';
 
 const FIELD_ROWS = 18
 const FIELD_COLS = 28
@@ -324,7 +325,8 @@ export default function FieldHealthMap() {
       <SectionHeader
         label="Field map"
         title="2D Crop Health Overview"
-        description="Top-down simulated health map — hover cells to inspect. Green dot tracks the virtual drone position."
+        description="Top-down health map — hover cells to inspect. Green dot tracks the drone position."
+        action={<DemoBadge />}
       />
 
       <div className="agri-card p-1 relative overflow-hidden" style={{ border: '1px solid var(--border)' }}>

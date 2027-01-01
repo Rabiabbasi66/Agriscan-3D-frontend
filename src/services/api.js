@@ -60,6 +60,58 @@ const notifySessionExpired = () => {
   }
 }
 
+// ── Cold-start handling ─────────────────────────────────────────────────
+// The Modal backend scales to zero when idle, so the first request after a
+// quiet period can take ~15 s (container start + model load). On page load we
+// fire a free /health probe to start the wake-up early; while the backend is
+// still "cold", any API call slower than SLOW_REQUEST_MS emits
+// 'agriscan:server-waking' so the UI can show a friendly notice instead of a
+// raw error, and 'agriscan:server-ready' once it settles. A single polite
+// retry is attempted when a cold request fails at the network level.
+const SLOW_REQUEST_MS = 3000
+const RETRY_DELAY_MS = 1500
+let backendHot = false
+let prewarmStarted = false
+
+const emitWakeEvent = (type) => {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(type))
+  }
+}
+
+/** Fire-and-forget liveness probe — starts the backend waking up early. */
+export const prewarmBackend = () => {
+  if (prewarmStarted || typeof fetch !== 'function') return
+  prewarmStarted = true
+  fetch(`${API_BASE_URL}/health`, { cache: 'no-store' })
+    .then((res) => { if (res.ok) backendHot = true })
+    .catch(() => { /* backend may be down — real calls will surface errors */ })
+}
+
+const apiFetch = async (url, init = {}, retried = false) => {
+  let woke = false
+  const slowTimer = setTimeout(() => {
+    if (!backendHot) {
+      woke = true
+      emitWakeEvent('agriscan:server-waking')
+    }
+  }, SLOW_REQUEST_MS)
+  try {
+    const response = await fetch(url, init)
+    if (response.ok) backendHot = true
+    return response
+  } catch (err) {
+    if (!retried && woke) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+      return apiFetch(url, init, true)
+    }
+    throw err
+  } finally {
+    clearTimeout(slowTimer)
+    if (woke) emitWakeEvent('agriscan:server-ready')
+  }
+}
+
 export const hasAuthToken = () => Boolean(authToken || refreshToken)
 
 /** Store a freshly issued token pair (login). Replaces the whole session. */
@@ -103,7 +155,7 @@ const refreshAccessToken = (failedToken = null) => {
 
   const promise = (async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh-token`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/refresh-token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: usedRefresh }),
@@ -154,7 +206,7 @@ const refreshAccessToken = (failedToken = null) => {
  */
 const authorizedFetch = async (url, init = {}) => {
   const usedToken = authToken
-  const request = (token) => fetch(url, {
+  const request = (token) => apiFetch(url, {
     ...init,
     headers: { ...init.headers, ...authHeader(token) },
   })
@@ -185,7 +237,7 @@ export const predictDisease = async (imageFile, { onRetry } = {}) => {
   const formData = new FormData()
   formData.append('file', imageFile)
 
-  const post = (token) => fetch(`${API_BASE_URL}/api/v1/predict`, {
+  const post = (token) => apiFetch(`${API_BASE_URL}/api/v1/predict`, {
     method: 'POST',
     headers: { ...authHeader(token) },
     body: formData,
@@ -258,7 +310,7 @@ export const predictDisease = async (imageFile, { onRetry } = {}) => {
  * Returns { success, message, data: UserOut } or throws Error(message).
  */
 export const registerUser = async ({ email, password, fullName, phone }) => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -286,7 +338,7 @@ export const registerUser = async ({ email, password, fullName, phone }) => {
  * Returns { access_token, refresh_token, token_type, expires_in } or throws.
  */
 export const loginUser = async ({ email, password }) => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -309,7 +361,7 @@ export const loginUser = async ({ email, password }) => {
  * exists, so callers must show that message verbatim and never branch on it.
  */
 export const forgotPassword = async (email) => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/forgot-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -331,7 +383,7 @@ export const forgotPassword = async (email) => {
  * `token` is the raw token from the emailed link — never stored or logged.
  */
 export const resetPassword = async (token, newPassword) => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, new_password: newPassword }),
@@ -398,7 +450,7 @@ export const logoutSession = () => {
   const token = refreshToken
   clearAuthToken()
   if (!token) return Promise.resolve()
-  return fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+  return apiFetch(`${API_BASE_URL}/api/v1/auth/logout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token: token }),
