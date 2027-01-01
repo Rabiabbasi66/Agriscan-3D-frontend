@@ -145,7 +145,7 @@ export default function Minimap({ getPosition, size = 104 }) {
         style={{ width: size, height: size, display: 'block', borderRadius: '4px' }}
       />
       <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '8px', fontWeight: 600, color: 'var(--muted-foreground)', textAlign: 'center', letterSpacing: '0.08em', marginTop: 2, textTransform: 'uppercase' }}>
-        Minimap · Sim
+        Demo data
       </div>
     </div>
   )

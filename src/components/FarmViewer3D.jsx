@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FarmSceneController from '../three/FarmSceneController'
 import Minimap from './Minimap'
 import { DISEASE_ZONES } from '../three/config'
+import DemoBadge from './DemoBadge';
 
 /** Format a world position for the marker info readout (virtual units). */
 const formatPosition = (p) => `x ${p.x.toFixed(1)} · z ${p.z.toFixed(1)}`
@@ -288,6 +289,7 @@ export default function FarmViewer3D({ detections = null, selectedDetectionId: s
           <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--primary)', letterSpacing: '0.08em' }}>
             {scanning ? 'SCANNING ACTIVE' : 'PAUSED'}
           </span>
+          <DemoBadge />
         </div>
         <div className="glass-panel px-2.5 py-1.5 pointer-events-auto shrink-0 whitespace-nowrap">
           <span style={{ fontFamily: 'monospace', fontSize: '10px', color: 'var(--muted-foreground)', letterSpacing: '0.06em' }}>

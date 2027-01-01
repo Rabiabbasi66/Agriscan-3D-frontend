@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import AlertFeed from './AlertFeed'
 import SectionHeader from './SectionHeader'
+import DemoBadge from './DemoBadge';
 
 // Crops the deployed classifier actually knows (PlantVillage classes).
 // Wheat/Rice/Cotton/Sugarcane are intentionally absent — the model cannot
@@ -223,7 +224,7 @@ export default function ScanDashboard({ onConfigChange = null, onRunningChange =
 
           <div className="flex flex-col gap-2.5">
             <span className="field-label">
-              Detection Breakdown <span style={{ opacity: 0.65, fontWeight: 500 }}>(demo)</span>
+              Detection Breakdown <DemoBadge />
             </span>
             {DISEASE_TYPES.map(dt => (
               <div key={dt.name}>

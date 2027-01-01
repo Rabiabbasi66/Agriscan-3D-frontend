@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { getPredictions } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import SectionHeader from './SectionHeader'
+import DemoBadge from './DemoBadge';
 
 function AnimatedNumber({ target, suffix = '' }) {
   const [val, setVal] = useState(0)
@@ -169,7 +170,7 @@ export default function StatsCards() {
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="field-label" style={{ color: 'var(--muted-foreground)' }}>{stat.label}</span>
                   {!real && stat.demo && (
-                    <span className="pill" style={{ padding: '0.15rem 0.45rem', fontSize: '9px' }}>Demo</span>
+                    <DemoBadge />
                   )}
                 </div>
                 <span

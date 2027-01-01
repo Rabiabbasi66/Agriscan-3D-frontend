@@ -25,6 +25,14 @@ import '@fontsource/noto-naskh-arabic/arabic-700.css'
 import { ThemeProvider } from './context/ThemeContext'
 import ForgotPasswordPage from './components/ForgotPasswordPage'
 import ResetPasswordPage from './components/ResetPasswordPage'
+import ServerWakeBanner from './components/ServerWakeBanner'
+import { initSentry } from './services/observability'
+import { prewarmBackend } from './services/api'
+
+// Error monitoring is a no-op unless VITE_SENTRY_DSN is configured.
+initSentry()
+// Start waking the scale-to-zero backend as early as possible.
+prewarmBackend()
 
 // GLB downloads start at module init in App.jsx (the loading screen waits for
 // them), so they overlap React's first render and the scene reuses them.
@@ -42,6 +50,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
       {page}
+      <ServerWakeBanner />
     </ThemeProvider>
   </React.StrictMode>,
 )
